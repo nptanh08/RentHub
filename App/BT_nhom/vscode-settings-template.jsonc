@@ -1,0 +1,54 @@
+{
+    // =========================================================================
+    // TEMPLATE CẤU HÌNH TIỆN ÍCH LẬP TRÌNH (VS CODE / ANTIGRAVITY IDE)
+    // Cách dùng: Sao chép các thuộc tính này vào thư mục .vscode/settings.json
+    // của dự án bất kỳ hoặc dán vào User Settings để áp dụng toàn bộ máy tính.
+    // =========================================================================
+
+    // 1. ĐIỀU HƯỚNG & THAO TÁC CHUỘT
+    "editor.multiCursorModifier": "alt",                     // Giữ Ctrl + Click chuột trái để nhảy thẳng vào hàm/class định nghĩa (Go to Definition)
+    "editor.gotoLocation.multipleDefinitions": "peek",        // Khi có nhiều định nghĩa (Interface/Class), hiển thị khung Peek nhỏ xem nhanh
+    "editor.gotoLocation.multipleReferences": "peek",         // Xem nhanh các nơi gọi hàm/biến
+    "editor.gotoLocation.multipleImplementations": "peek",    // Xem nhanh các class triển khai Interface
+    "editor.gotoLocation.alternativeDefinitionCommand": "editor.action.goToReferences",
+    "editor.definitionLinkOpensInPeek": false,
+    "editor.mouseWheelZoom": true,                            // Giữ Ctrl + Lăn chuột giữa để phóng to / thu nhỏ font chữ tức thì
+    "editor.smoothScrolling": true,                           // Cuộn trang mượt mà
+    "editor.cursorBlinking": "smooth",                        // Con trỏ nhấp nháy êm mắt
+    "editor.cursorSmoothCaretAnimation": "on",                // Hoạt ảnh con trỏ lướt êm ái khi gõ
+
+    // 2. CODELENS THÔNG MINH CHO JAVA & ANDROID
+    "java.referencesCodeLens.enabled": true,                  // Hiển thị số lượt gọi hàm trên đầu dòng ("x references")
+    "java.implementationsCodeLens.enabled": true,             // Hiển thị số class triển khai ("x implementations")
+    "java.saveActions.organizeImports": true,                 // Tự động xóa import thừa và sắp xếp gọn gàng khi nhấn Ctrl + S
+    "java.autobuild.enabled": true,
+
+    // 3. TỰ ĐỘNG CĂN CHỈNH & LƯU TRỮ
+    "editor.formatOnSave": true,                              // Tự động căn lề thụt dòng (Format Document) mỗi khi nhấn Ctrl + S
+    "editor.formatOnPaste": true,                             // Tự động căn lề khi dán đoạn code mới
+    "files.autoSave": "onFocusChange",                        // Tự động lưu file khi chuyển đổi giữa các tab/cửa sổ
+    "files.trimTrailingWhitespace": true,                     // Tự động xóa dấu cách thừa ở cuối dòng
+    "files.insertFinalNewline": true,                         // Tự động thêm dòng trống ở cuối file
+
+    // 4. TRỢ LÝ GÕ CODE & TỰ ĐỘNG ĐÓNG NGOẶC
+    "editor.bracketPairColorization.enabled": true,            // Tô màu đồng bộ các cặp ngoặc (), {}, [] theo từng cấp màu
+    "editor.guides.bracketPairs": "active",                   // Vẽ đường kẻ dọc nối giữa 2 dấu ngoặc đang trỏ chuột
+    "editor.guides.indentation": true,                        // Đường kẻ gióng thụt dòng trực quan
+    "editor.autoClosingBrackets": "always",                   // Tự động đóng ngoặc đơn, kép, nhọn
+    "editor.autoClosingQuotes": "always",                     // Tự động đóng nháy đơn, nháy kép
+    "editor.autoClosingDelete": "always",                     // Xóa cả cặp ngoặc khi nhấn Backspace
+    "editor.parameterHints.enabled": true,                    // Bật gợi ý tham số hàm khi mở ngoặc tròn "("
+    "editor.suggestSelection": "first",
+    "editor.snippetSuggestions": "top",
+    "editor.tabCompletion": "on",
+
+    // 5. ĐỊNH DẠNG LAYOUT XML CHO ANDROID
+    "xml.format.splitAttributes": true,                       // Tự động xuống dòng các thuộc tính dài trong layout Android (id, layout_width,...)
+    "xml.format.joinCDATALines": false,
+    "xml.autoCloseTags": true,                                // Tự động đóng thẻ XML </View> khi gõ dấu ">"
+
+    // 6. MÃ HÓA & TERMINAL
+    "files.encoding": "utf8",                                 // Bắt buộc UTF-8 chuẩn tránh lỗi hiển thị tiếng Việt có dấu
+    "terminal.integrated.defaultProfile.windows": "PowerShell"
+}
+

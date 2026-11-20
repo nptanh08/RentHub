@@ -1,0 +1,391 @@
+<resources>
+    <string name="app_name">RentHub</string>
+    <!-- Web Client ID for Google Sign-In -->
+    <string name="default_web_client_id">46962726469-6i1e29qef66d7mbb9b8imhs0rl7gckr4.apps.googleusercontent.com</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="nav_home">Home</string>
+    <string name="nav_favorite">Favorites</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_appointments">Appointments</string>
+    <string name="nav_profile">Account</string>
+
+    <!-- Home Screen Strings -->
+    <string name="home_search_hint">Search by district, university, street...</string>
+    <string name="home_featured_rooms">Newly Listed</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_recommendation_title">Recommended for You</string>
+    <string name="home_recommendation_subtitle">Rooms &amp; apartments best suited for you</string>
+    <string name="home_recommendation_near_format">Recommended rooms near %s</string>
+    <string name="home_empty_title">No matching rooms found for this filter</string>
+    <string name="home_empty_desc">Try choosing another category or reset filters to see all rooms.</string>
+    <string name="home_btn_reset_filter">View all rooms</string>
+
+    <!-- Category Strings -->
+    <string name="cat_all">All</string>
+    <string name="cat_phong_tro">Rooms</string>
+    <string name="cat_chung_cu_mini">Mini Condo</string>
+    <string name="cat_can_ho">Apartment</string>
+    <string name="cat_o_ghep">Shared Room</string>
+
+    <!-- Favorites Screen Strings -->
+    <string name="fav_title">Favorites</string>
+    <string name="fav_saved_rooms">Saved Rooms</string>
+    <string name="fav_sort_newest">Recently saved</string>
+    <string name="fav_sort_price_asc">Price: Low to High</string>
+    <string name="fav_sort_price_desc">Price: High to Low</string>
+    <string name="fav_chip_all_format">All (%d)</string>
+    <string name="fav_chip_available_format">Available (%d)</string>
+    <string name="fav_chip_verified_format">Verified (%d)</string>
+    <string name="fav_chip_top_rated_format">Top Rated ★ (%d)</string>
+    <string name="fav_count_format">%d rooms</string>
+    <string name="fav_empty_title">No saved rooms yet</string>
+    <string name="fav_empty_desc">Save rooms you like with the heart icon to easily review them anytime.</string>
+    <string name="fav_btn_explore">Explore rooms now</string>
+    <string name="fav_btn_reset_filter">Reset filters</string>
+
+    <!-- Appointments Screen Strings -->
+    <string name="apt_title">Appointments</string>
+    <string name="apt_tab_pending">Pending</string>
+    <string name="apt_tab_confirmed">Confirmed</string>
+    <string name="apt_tab_cancelled">Cancelled</string>
+    <string name="apt_empty_cancelled_title">No cancelled appointments</string>
+    <string name="apt_empty_cancelled_desc">All rejected or cancelled appointments will be kept here for reference.</string>
+    <string name="apt_btn_view_pending">View pending appointments</string>
+    <string name="apt_empty_confirmed_title">No confirmed appointments</string>
+    <string name="apt_empty_confirmed_desc">When the landlord accepts your appointment, contact info and schedule will show here.</string>
+    <string name="apt_btn_explore_rooms">Explore rooms</string>
+    <string name="apt_empty_pending_title">No pending appointments</string>
+    <string name="apt_empty_pending_desc">You have not scheduled any room visits yet. Pick a room to book a visit!</string>
+    <string name="apt_btn_find_room">Find a room now</string>
+
+    <!-- Notifications Screen Strings -->
+    <string name="notif_title">Notifications</string>
+
+    <!-- Room Card Strings -->
+    <string name="review_count_format">(%d reviews)</string>
+    <string name="tag_good_price">Good price</string>
+
+    <!-- Profile Screen Strings -->
+    <string name="profile_role_tenant">Tenant</string>
+    <string name="profile_role_landlord">Landlord</string>
+    <string name="profile_role_admin">Administrator</string>
+    <string name="profile_saved_rooms">Saved Rooms</string>
+    <string name="profile_appointments">Appointments</string>
+    <string name="profile_contracts">Contracts</string>
+
+    <!-- Account Management Section -->
+    <string name="profile_section_account">Account Management</string>
+    <string name="profile_personal_info">Personal Info</string>
+    <string name="profile_personal_info_sub">Update name, phone number, avatar</string>
+    <string name="profile_change_password">Change Password</string>
+    <string name="profile_change_password_sub">Update your account login password</string>
+
+    <!-- Settings Section -->
+    <string name="profile_section_settings">App Settings</string>
+    <string name="profile_notifications">New Room Alerts</string>
+    <string name="profile_notifications_sub">Get notified when matching rooms appear</string>
+    <string name="profile_language">Language</string>
+    <string name="profile_theme">Theme</string>
+
+    <!-- Help & Legal Section -->
+    <string name="profile_section_help">Help &amp; Legal</string>
+    <string name="profile_support_center">Support Center</string>
+    <string name="profile_support_center_sub">24/7 Hotline: 1900 6868</string>
+    <string name="profile_tenant_policy">Tenant Protection Policy</string>
+    <string name="profile_tenant_policy_sub">Deposit protection commitment</string>
+    <string name="profile_app_review">Rate RentHub</string>
+    <string name="profile_app_review_sub">Rate stars &amp; share feedback</string>
+    <string name="profile_logout">Log out</string>
+
+    <!-- Languages & Themes -->
+    <string name="lang_vi">Tiếng Việt (Default)</string>
+    <string name="lang_en">English (US)</string>
+    <string name="theme_light">Light (Default)</string>
+    <string name="theme_dark">Dark Mode</string>
+    <string name="theme_system">System Default</string>
+
+    <!-- Landlord Portal Strings -->
+    <string name="landlord_dashboard">Tổng quan</string>
+    <string name="landlord_my_rooms">Phòng của tôi</string>
+    <string name="landlord_appointments">Lịch hẹn</string>
+    <string name="landlord_account">Tài khoản</string>
+    <string name="landlord_market_research">Khảo sát thị trường</string>
+    <string name="landlord_market_banner_title">Chế độ Khảo sát thị trường: Bạn đang xem giá các phòng lân cận như khách thuê</string>
+    <string name="landlord_market_banner_back">Quay lại Quản trị</string>
+    <string name="landlord_post_room">+ Đăng tin phòng mới</string>
+    <string name="landlord_verified">Chính chủ đã xác minh ✓</string>
+
+    <!-- Landlord My Rooms Screen (Screen 2) -->
+    <string name="landlord_rooms_title">Phòng Của Tôi</string>
+    <string name="landlord_rooms_search_hint">Tìm theo số phòng, địa chỉ, tên tòa nhà...</string>
+    <string name="landlord_filter_all">Tất cả (12)</string>
+    <string name="landlord_filter_all_format">Tất cả (%1$d)</string>
+    <string name="landlord_filter_available">Còn trống (3)</string>
+    <string name="landlord_filter_available_format">Còn trống (%1$d)</string>
+    <string name="landlord_filter_rented">Đã cho thuê (9)</string>
+    <string name="landlord_filter_rented_format">Đã cho thuê (%1$d)</string>
+    <string name="landlord_filter_expiring">Sắp hết hạn (1)</string>
+    <string name="landlord_filter_expiring_format">Sắp hết hạn (%1$d)</string>
+    <string name="landlord_rooms_summary">Đang quản lý %1$d phòng tại 2 cơ sở (Vĩnh Tuy &amp; Lạc Trung)</string>
+    <string name="landlord_view_by_building">Xem theo nhà ▾</string>
+    <string name="landlord_status_label">Trạng thái: %1$s</string>
+    <string name="landlord_status_available">Còn trống</string>
+    <string name="landlord_status_rented">Đã thuê</string>
+    <string name="landlord_tag_active_listing">Đang hiển thị tin</string>
+    <string name="landlord_tag_hidden_listing">Đang ẩn tin tìm khách</string>
+    <string name="landlord_btn_edit">Sửa tin</string>
+    <string name="landlord_btn_appointments">Hẹn xem (%1$d)</string>
+    <string name="landlord_btn_view_listing">Xem tin đăng</string>
+    <string name="landlord_btn_contract">Hợp đồng</string>
+    <string name="landlord_btn_collect_rent">Khách thuê</string>
+    <string name="landlord_btn_early_checkout">Trả phòng sớm</string>
+    <string name="landlord_btn_publish_now">Bật đăng tin tìm khách mới</string>
+    <string name="landlord_btn_post_new_room">+ Đăng phòng mới</string>
+    <string name="landlord_dash_portfolio_title">Tổng giá trị danh mục phòng</string>
+    <string name="landlord_dash_occupancy_title">Tỷ lệ lấp đầy phòng</string>
+    <string name="landlord_dash_occupancy_badge">✓ Đã lấp đầy %1$s</string>
+    <string name="landlord_dash_occupied_rooms_count">🟢 %1$d/%2$d phòng đã cho thuê</string>
+    <string name="landlord_dash_vacant_rooms_count">🟡 %1$d phòng trống cần tìm khách</string>
+    <string name="landlord_dash_btn_promote_vacant">📢 Đăng tin tìm khách cho phòng trống</string>
+
+    <!-- Landlord Post Room Screen (Screen 3) -->
+    <string name="landlord_post_title">Đăng Tin Cho Thuê Phòng</string>
+    <string name="landlord_post_draft_auto_saved">Bản nháp tự lưu</string>
+    <string name="landlord_post_rules_link">Quy định đăng tin</string>
+    <string name="landlord_post_section_photos">Hình ảnh phòng trọ</string>
+    <string name="landlord_post_photos_count">%1$d/6 ảnh</string>
+    <string name="landlord_post_photos_hint">Khuyên dùng 3-6 ảnh rõ nét</string>
+    <string name="landlord_post_cover_badge">Ảnh bìa</string>
+    <string name="landlord_post_add_photo">Thêm ảnh / video</string>
+    <string name="landlord_post_max_file_size">Tối đa 15MB</string>
+    <string name="landlord_post_photo_tip">Phòng có ảnh ban công và nhà vệ sinh khép kín nhận được trung bình gấp 2.4 lần lượt liên hệ của người thuê.</string>
+    <string name="landlord_post_section_basic">1. Thông tin cơ bản &amp; Vị trí</string>
+    <string name="landlord_post_title_label">Tiêu đề tin đăng *</string>
+    <string name="landlord_post_title_hint">Ví dụ: Phòng trọ khép kín full nội thất gần HUBT</string>
+    <string name="landlord_post_title_tip">Gợi ý: Bao gồm loại phòng + tiện ích nổi bật + trường ĐH hoặc tuyến phố chính.</string>
+    <string name="landlord_post_category_label">Loại hình phòng cho thuê *</string>
+    <string name="landlord_post_university_label">Trường Đại học gần nhất *</string>
+    <string name="landlord_post_address_label">Địa chỉ chi tiết *</string>
+    <string name="landlord_post_address_hint">Nhập địa chỉ số nhà, ngõ ngách</string>
+    <string name="landlord_post_coords_verified">Tọa độ đã định vị chính xác</string>
+    <string name="landlord_post_btn_map">Ghim bản đồ</string>
+    <string name="landlord_post_section_pricing">2. Giá thuê &amp; Chi phí minh bạch</string>
+    <string name="landlord_post_price_label">Giá thuê hàng tháng *</string>
+    <string name="landlord_post_price_badge">Cạnh tranh khu vực Hai Bà Trưng</string>
+    <string name="landlord_post_price_words_prefix">Bằng chữ:</string>
+    <string name="landlord_post_deposit_label">Tiền đặt cọc giữ phòng</string>
+    <string name="landlord_post_utilities_label">Chi phí dịch vụ sinh hoạt</string>
+    <string name="landlord_post_utilities_sub">Thu theo đồng hồ &amp; đầu người</string>
+    <string name="landlord_post_electricity">Điện</string>
+    <string name="landlord_post_water">Nước</string>
+    <string name="landlord_post_internet">Internet</string>
+    <string name="landlord_post_section_specs">3. Đặc điểm &amp; Tiện ích sẵn có</string>
+    <string name="landlord_post_area">Diện tích</string>
+    <string name="landlord_post_floor">Tầng số</string>
+    <string name="landlord_post_capacity">Sức chứa</string>
+    <string name="landlord_post_amenities_label">Tiện nghi phòng đã chọn (%1$d tiện ích)</string>
+    <string name="landlord_post_section_desc">4. Mô tả &amp; Quy định tòa nhà</string>
+    <string name="landlord_post_desc_label">Nội dung mô tả chi tiết</string>
+    <string name="landlord_post_desc_hint">Mô tả đặc điểm phòng, an ninh, bãi xe...</string>
+    <string name="landlord_post_pets_allow">Cho phép nuôi thú cưng</string>
+    <string name="landlord_post_pets_sub">Thú cưng nhỏ (mèo/cún cảnh có cam kết vệ sinh)</string>
+    <string name="landlord_post_contract_online">Ký hợp đồng online RentHub</string>
+    <string name="landlord_post_contract_sub">Chống bùng cọc &amp; hỗ trợ pháp lý miễn phí</string>
+    <string name="landlord_post_btn_preview">Xem trước</string>
+    <string name="landlord_post_btn_submit">XÁC NHẬN ĐĂNG PHÒNG</string>
+
+    <!-- Landlord Appointments Screen (Screen 4) -->
+    <string name="landlord_apt_screen_title">Lịch hẹn xem phòng</string>
+    <string name="landlord_apt_urgent_badge">CẦN PHẢN HỒI SỚM</string>
+    <string name="landlord_apt_realtime_badge">Thời gian thực</string>
+    <string name="landlord_apt_urgent_subtitle">Bác có %1$d lịch hẹn mới đang đợi xác nhận</string>
+    <string name="landlord_apt_tip_title">Mẹo tăng tốc chốt cọc</string>
+    <string name="landlord_apt_tip_stat">+65% tỷ lệ</string>
+    <string name="landlord_apt_tip_desc">Xác nhận trong vòng 30 phút giúp sinh viên yên tâm sắp xếp lịch và chốt giữ phòng ngay trong ngày.</string>
+    <string name="landlord_apt_tab_pending">Chờ duyệt</string>
+    <string name="landlord_apt_tab_pending_count">Chờ duyệt (%1$d)</string>
+    <string name="landlord_apt_tab_confirmed">Đã xác nhận</string>
+    <string name="landlord_apt_tab_confirmed_count">Đã xác nhận (%1$d)</string>
+    <string name="landlord_apt_tab_cancelled">Đã hủy</string>
+    <string name="landlord_apt_tab_cancelled_count">Đã hủy (%1$d)</string>
+    <string name="landlord_apt_status_pending">Chờ xác nhận</string>
+    <string name="landlord_apt_status_confirmed">Đã xác nhận</string>
+    <string name="landlord_apt_status_cancelled">Đã hủy</string>
+    <string name="landlord_apt_time_prefix">THỜI GIAN KHÁCH HẸN XEM:</string>
+    <string name="landlord_apt_time_suggested_prefix">THỜI GIAN ĐỀ XUẤT:</string>
+    <string name="landlord_apt_btn_call">Gọi %1$s</string>
+    <string name="landlord_apt_btn_chat">Nhắn tin</string>
+    <string name="landlord_apt_btn_reject">✕ Từ chối</string>
+    <string name="landlord_apt_btn_confirm">✔ ĐỒNG Ý LỊCH HẸN</string>
+    <string name="landlord_apt_btn_approving">Đang duyệt...</string>
+    <string name="landlord_apt_btn_confirmed_state">✔ ĐÃ DUYỆT THÀNH CÔNG!</string>
+    <string name="landlord_apt_confirmed_section_title">Lịch xem gần nhất đã xác nhận</string>
+    <string name="landlord_apt_view_all_confirmed">Xem tất cả (%1$d) &gt;</string>
+    <string name="landlord_apt_footer_note">Đã tải tất cả lịch hẹn trong 7 ngày tới</string>
+    <string name="landlord_apt_verified_owner">Chính chủ đã xác minh ✓</string>
+    <string name="landlord_apt_verified_badge">CCCD ✓</string>
+    <string name="landlord_apt_identity_verified">Đã định danh</string>
+    <string name="landlord_apt_empty_title">Không có lịch hẹn nào</string>
+    <string name="landlord_apt_empty_desc">Khi sinh viên đặt lịch hẹn xem phòng trọ, yêu cầu sẽ hiển thị tại đây.</string>
+
+    <!-- Landlord Confirm Appointment Bottom Sheet -->
+    <string name="landlord_confirm_sheet_title">Xác nhận lịch xem phòng</string>
+    <string name="landlord_confirm_sheet_status">Đang chờ chủ trọ duyệt</string>
+    <string name="landlord_confirm_sheet_desc">Thông báo xác nhận và định vị sẽ được gửi ngay đến khách thuê qua SMS &amp; thông báo ứng dụng RentHub.</string>
+    <string name="landlord_confirm_tenant_reputation">Uy tín 98%</string>
+    <string name="landlord_confirm_schedule_label">Thời gian hẹn gặp</string>
+    <string name="landlord_confirm_instructions_title">Lời nhắn gửi khách (Tùy chọn)</string>
+    <string name="landlord_confirm_instructions_hint">Chạm để chọn nhanh</string>
+    <string name="landlord_confirm_chip_pickup">Đón tại tầng 1</string>
+    <string name="landlord_confirm_chip_call_10m">Gọi trước 10 phút</string>
+    <string name="landlord_confirm_chip_parking">Gửi xe đối diện cổng</string>
+    <string name="landlord_confirm_chip_bell">Bấm chuông %1$s</string>
+    <string name="landlord_confirm_note_hint">Ví dụ: Bác ở nhà cả chiều, tới nơi cháu bấm chuông hoặc alo bác xuống mở cửa cổng nhé...</string>
+    <string name="landlord_confirm_note_footer">Lời nhắn kèm bản đồ chỉ đường</string>
+    <string name="landlord_confirm_counter_format">%1$d/150</string>
+    <string name="landlord_confirm_privacy_title">RentHub Bảo Mật:</string>
+    <string name="landlord_confirm_privacy_desc">Số điện thoại thật của bạn được bảo vệ riêng tư. Khách thuê chỉ nhận chỉ đường chính xác và mã xác nhận vào tòa nhà khi lịch hẹn được duyệt.</string>
+    <string name="landlord_confirm_privacy_full">&lt;b&gt;RentHub Bảo Mật:&lt;/b&gt; Số điện thoại thật của bạn được bảo vệ riêng tư. Khách thuê chỉ nhận chỉ đường chính xác và mã xác nhận vào tòa nhà khi lịch hẹn được duyệt.</string>
+    <string name="landlord_confirm_phrase_pickup">Chủ nhà sẽ đón bạn tại tầng 1</string>
+    <string name="landlord_confirm_phrase_call_10m">Vui lòng gọi trước khi đến 10 phút</string>
+    <string name="landlord_confirm_phrase_parking">Bạn có thể gửi xe an toàn đối diện cổng</string>
+    <string name="landlord_confirm_phrase_bell">Tới nơi bạn bấm chuông %1$s nhé</string>
+    <string name="landlord_confirm_tenant_verified_fallback">Khách thuê mới đã định danh</string>
+    <string name="landlord_confirm_limit_toast">Lời nhắn đã đạt giới hạn 150 ký tự</string>
+    <string name="landlord_confirm_btn_accept">✔ XÁC NHẬN ĐỒNG Ý</string>
+    <string name="landlord_confirm_btn_processing">Đang xác nhận...</string>
+    <string name="landlord_confirm_btn_done">✔ Đã gửi xác nhận!</string>
+    <string name="landlord_confirm_btn_reject_or_reschedule">Từ chối / Đổi giờ hẹn khác</string>
+
+    <!-- Landlord Market Benchmarking & Competitor Analysis -->
+    <string name="landlord_market_mode_label">CHẾ ĐỘ KHẢO SÁT THỊ TRƯỜNG</string>
+    <string name="landlord_market_active_sync">Đồng bộ tự động</string>
+    <string name="landlord_market_header_title">Khảo sát thị trường phòng trọ</string>
+    <string name="landlord_market_sticky_title">CHẾ ĐỘ KHẢO SÁT THỊ TRƯỜNG</string>
+    <string name="landlord_market_banner_desc">Xem trực quan giá phòng thực tế như khách thuê quanh khu vực</string>
+    <string name="landlord_market_sticky_back">QUAY LẠI ➔</string>
+    <string name="landlord_market_survey_loc_label">Địa điểm khảo sát:</string>
+    <string name="landlord_market_survey_loc_value">ĐH Kinh doanh &amp; Công nghệ (HUBT)</string>
+    <string name="landlord_market_survey_radius">500m</string>
+    <string name="landlord_market_btn_price_map">Bản đồ giá</string>
+    <string name="landlord_market_filter_all">✓ Tất cả loại phòng (%1$d)</string>
+    <string name="landlord_market_filter_all_plain">Tất cả loại phòng (%1$d)</string>
+    <string name="landlord_market_filter_self_contained">Phòng khép kín (%1$d)</string>
+    <string name="landlord_market_filter_studio">Studio gác xép (%1$d)</string>
+    <string name="landlord_market_filter_shared">Ở ghép (%1$d)</string>
+    <string name="landlord_market_insight_title">Phân tích giá thị trường HUBT</string>
+    <string name="landlord_market_insight_updated">Cập nhật hôm nay</string>
+    <string name="landlord_market_insight_avg_label">Mức giá trung bình:</string>
+    <string name="landlord_market_insight_avg_value">3.2 - 4.5 triệu/tháng</string>
+    <string name="landlord_market_lowest_label">Thấp nhất</string>
+    <string name="landlord_market_lowest_price">2.5 tr</string>
+    <string name="landlord_market_lowest_desc">Không điều hòa</string>
+    <string name="landlord_market_popular_label">Phổ biến</string>
+    <string name="landlord_market_popular_price">3.2 - 3.8 tr</string>
+    <string name="landlord_market_popular_desc">Khép kín, full đồ</string>
+    <string name="landlord_market_highest_label">Cao nhất</string>
+    <string name="landlord_market_highest_price">5.5 tr</string>
+    <string name="landlord_market_highest_desc">Studio cao cấp</string>
+    <string name="landlord_market_verdict" formatted="false">&lt;b&gt;Phòng của bạn (P.201 - 3.2 tr)&lt;/b&gt; đang có mức giá &lt;b&gt;CỰC KỲ CẠNH TRANH&lt;/b&gt;. Rẻ hơn 8% mặt bằng chung cùng bán kính, tỷ lệ khách hỏi thuê dự kiến đạt 94%.</string>
+    <string name="landlord_market_section_title">Phòng trọ quanh khu vực</string>
+    <string name="landlord_market_count_format">%1$d tin</string>
+    <string name="landlord_market_sort_button">Sắp xếp</string>
+    <string name="landlord_market_card_owner_banner">📌 PHÒNG CỦA BẠN ĐANG ĐĂNG (P.201)</string>
+    <string name="landlord_market_card_owner_status">Đang hiển thị</string>
+    <string name="landlord_market_card_edit_price">Chỉnh sửa giá ➔</string>
+    <string name="landlord_market_card_per_month">/ tháng</string>
+    <string name="landlord_market_card_owner_stats">Hiệu suất: 48 lượt xem trong 24h</string>
+    <string name="landlord_market_ai_title">Tư vấn định giá AI</string>
+    <string name="landlord_market_ai_desc">Gợi ý giữ mức 3.2tr để chốt nhanh</string>
+    <string name="landlord_market_btn_compare">So sánh</string>
+    <string name="landlord_market_btn_apply_price">Áp dụng giá ✔</string>
+    <string name="landlord_market_price_applied_toast">Đã áp dụng mức giá tối ưu 3.200.000 đ cho phòng P.201!</string>
+    <string name="landlord_market_compare_dialog_title">So sánh tính năng &amp; giá phòng</string>
+    <string name="landlord_market_compare_dialog_msg">Phòng P.201 của bạn có ưu thế: Gần HUBT hơn 400m, giá 3.2tr đã bao gồm tiện ích điều hòa &amp; ban công riêng, mức giá cực kỳ cạnh tranh so với mặt bằng chung 3.5tr - 4.2tr.</string>
+    <string name="btn_back">Quay lại</string>
+    <string name="btn_agree">Đồng ý</string>
+
+    <!-- Landlord Profile & Account Strings -->
+    <string name="landlord_profile_title">Hồ Sơ Chủ Trọ</string>
+    <string name="landlord_profile_subtitle">Quản lý định danh &amp; cơ sở lưu trú</string>
+    <string name="landlord_profile_verified_badge">CHỦ NHÀ TRỌ ĐÃ XÁC MINH ✓</string>
+    <string name="landlord_profile_stat_rooms">Phòng đăng</string>
+    <string name="landlord_profile_stat_rooms_sub">0 cơ sở hoạt động</string>
+    <string name="landlord_profile_stat_response">Phản hồi</string>
+    <string name="landlord_profile_stat_response_sub">&lt; 15 phút</string>
+    <string name="landlord_profile_stat_rating">Đánh giá</string>
+    <string name="landlord_profile_stat_rating_sub">0 nhận xét</string>
+    <string name="landlord_profile_trust_banner">Đã ký kết Bảo lãnh An tâm Cư trú RentHub</string>
+    <string name="landlord_profile_sec_manage">QUẢN LÝ NHÀ TRỌ &amp; ĐỊNH DANH</string>
+    <string name="landlord_profile_sec_manage_need_update">Cần cập nhật: %1$d</string>
+    <string name="landlord_profile_item_personal_info">Thông tin cá nhân &amp; SĐT liên hệ</string>
+    <string name="landlord_profile_item_kyc">Xác thực danh tính CCCD / GPKD</string>
+    <string name="landlord_profile_item_kyc_sub">CCCD số 001068••••••</string>
+    <string name="landlord_profile_item_kyc_status">Đã duyệt ✓</string>
+    <string name="landlord_profile_item_locations">Địa chỉ các cơ sở phòng trọ</string>
+    <string name="landlord_profile_item_locations_sub">2 cơ sở</string>
+    <string name="landlord_profile_item_market_survey">Chế độ Khảo sát thị trường</string>
+    <string name="landlord_profile_item_market_survey_sub">Xem giá thuê &amp; đối thủ quanh HUBT</string>
+    <string name="landlord_profile_badge_new">MỚI</string>
+    <string name="landlord_profile_sec_settings">CÀI ĐẶT ỨNG DỤNG</string>
+    <string name="landlord_profile_item_notif">Thông báo lịch hẹn &amp; khách mới</string>
+    <string name="landlord_profile_item_notif_sub">Nhận chuông &amp; SMS tức thì</string>
+    <string name="landlord_profile_item_theme">Giao diện hiển thị</string>
+    <string name="landlord_profile_item_theme_sub">Sáng (Hệ thống)</string>
+    <string name="landlord_profile_item_theme_tag">Mặc định</string>
+    <string name="landlord_profile_item_lang">Ngôn ngữ</string>
+    <string name="landlord_profile_item_lang_sub">Tiếng Việt (Mặc định)</string>
+    <string name="landlord_profile_item_lang_tag">VN</string>
+    <string name="landlord_profile_item_security">Bảo mật tài khoản &amp; Đổi mã PIN</string>
+    <string name="landlord_profile_item_security_sub">Xác thực vân tay / FaceID đang bật</string>
+    <string name="landlord_profile_sec_support">HỖ TRỢ &amp; PHÁP LÝ</string>
+    <string name="landlord_profile_item_hotline">Tổng đài hỗ trợ chủ nhà RentHub</string>
+    <string name="landlord_profile_item_hotline_sub">1900 6868 (Miễn phí 24/7)</string>
+    <string name="landlord_profile_item_policy">Quy chế &amp; Chính sách chủ trọ RentHub</string>
+    <string name="landlord_profile_item_policy_sub">Cập nhật lần cuối tháng 3/2025</string>
+    <string name="landlord_profile_item_logout">Đăng xuất tài khoản</string>
+    <string name="landlord_profile_item_logout_sub">Xóa phiên làm việc hiện tại</string>
+    <string name="landlord_profile_logout_confirm_title">Đăng xuất khỏi RentHub</string>
+    <string name="landlord_profile_logout_confirm_msg">Bác có chắc chắn muốn đăng xuất tài khoản Chủ trọ khỏi ứng dụng RentHub không?</string>
+    <string name="landlord_profile_logout_btn_cancel">Hủy</string>
+    <string name="landlord_profile_logout_btn_confirm">Đăng xuất</string>
+    <string name="landlord_profile_footer_version">RentHub Pro v1.0.0 • Dành cho Chủ trọ</string>
+    <string name="landlord_profile_footer_copyright">Bản quyền thuộc RentHub Vietnam Corp. Giữ mọi quyền pháp lý đối với mạng lưới nhà trọ đô thị.</string>
+    <string name="landlord_profile_qr_dialog_title">Mã QR Chủ Nhà Trọ</string>
+    <string name="landlord_profile_qr_dialog_msg">Mã QR định danh số của Bác Bắc - Cơ sở ngõ 124 Vĩnh Tuy &amp; 156 Lạc Trung. Khách thuê có thể quét mã này để xác thực trực tiếp tại tòa nhà.</string>
+    <string name="landlord_profile_photo_updated">Đã cập nhật ảnh đại diện chủ nhà</string>
+    <string name="landlord_profile_notif_enabled">Đã bật thông báo lịch hẹn &amp; khách thuê mới</string>
+    <string name="landlord_profile_notif_disabled">Đã tắt thông báo tức thì</string>
+
+    <!-- Admin Portal Strings -->
+    <string name="admin_dashboard_title">Admin Control Dashboard</string>
+    <string name="admin_dashboard_subtitle">RentHub Pro Network Administration</string>
+    <string name="admin_badge_role">SYSTEM ADMINISTRATOR</string>
+    <string name="admin_stat_total_users">Total Users</string>
+    <string name="admin_stat_total_users_sub">1,280 members</string>
+    <string name="admin_stat_pending_rooms">Pending Listings</string>
+    <string name="admin_stat_pending_rooms_sub">14 new listings</string>
+    <string name="admin_stat_reports">Reports &amp; Violations</string>
+    <string name="admin_stat_reports_sub">2 need action</string>
+    <string name="admin_stat_active_listings">Active Listings</string>
+    <string name="admin_stat_active_listings_sub">340 active</string>
+    <string name="admin_sec_quick_actions">QUICK ADMIN ACTIONS</string>
+    <string name="admin_action_review_rooms">Review new rental listings</string>
+    <string name="admin_action_review_rooms_sub">14 listings waiting for quality &amp; photo audit</string>
+    <string name="admin_action_manage_users">Manage users &amp; permissions</string>
+    <string name="admin_action_manage_users_sub">Lookup tenants, landlords, and grant verified ID</string>
+    <string name="admin_action_manage_reports">Handle reports &amp; complaints</string>
+    <string name="admin_action_manage_reports_sub">2 complaints regarding wrong price or fake room info</string>
+    <string name="admin_action_system_settings">System parameters &amp; pricing rules</string>
+    <string name="admin_action_system_settings_sub">Configure HUBT radius and display criteria</string>
+    <string name="admin_btn_logout">Log Out Admin</string>
+    <string name="admin_logout_confirm_msg">Are you sure you want to log out of the Administrator account?</string>
+    <string name="admin_header_brand">RentHub Pro • Admin</string>
+    <string name="admin_default_name">System Administrator</string>
+    <string name="admin_tag_super">SUPER ADMIN</string>
+    <string name="admin_badge_new_pending">14 NEW</string>
+    <string name="login_welcome_admin">Welcome, %1$s! (Role: Administrator)</string>
+    <string name="login_welcome_landlord">Welcome, %1$s! (Role: Landlord)</string>
+    <string name="login_welcome_tenant">Welcome, %1$s! (Role: Tenant)</string>
+</resources>

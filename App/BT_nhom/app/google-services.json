@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "46962726469",
+    "project_id": "renthub-d1cd0",
+    "storage_bucket": "renthub-d1cd0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:46962726469:android:8df5fbb923cfce6705752c",
+        "android_client_info": {
+          "package_name": "com.project.homefinder"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "46962726469-tv1fkvnn9ksm7mc5b9vjhs3jr148su5t.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.project.homefinder",
+            "certificate_hash": "770eac132d36fb7dfc441af46f9cef8c08f0e6ca"
+          }
+        },
+        {
+          "client_id": "46962726469-6i1e29qef66d7mbb9b8imhs0rl7gckr4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCrQDdHK8qYhxTcMK8tIDJbssRQ4WzuNa8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "46962726469-6i1e29qef66d7mbb9b8imhs0rl7gckr4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

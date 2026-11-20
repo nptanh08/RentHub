@@ -1,0 +1,81 @@
+{
+    // =========================================================================
+    // 1. ĐIỀU HƯỚNG & THAO TÁC CHUỘT (CTRL + CLICK & NAVIGATION)
+    // =========================================================================
+    // Giữ Ctrl + Click chuột trái vào hàm/biến/class để nhảy thẳng đến vị trí định nghĩa (Go to Definition)
+    "editor.multiCursorModifier": "alt",
+
+    // Khi có nhiều định nghĩa (Interface và các class triển khai), hiển thị cửa sổ Peek xem nhanh tại chỗ
+    "editor.gotoLocation.multipleDefinitions": "peek",
+    "editor.gotoLocation.multipleReferences": "peek",
+    "editor.gotoLocation.multipleImplementations": "peek",
+    "editor.gotoLocation.alternativeDefinitionCommand": "editor.action.goToReferences",
+    "editor.definitionLinkOpensInPeek": false,
+
+    // Giữ Ctrl + Lăn chuột giữa để phóng to / thu nhỏ cỡ chữ (Zoom in / Zoom out)
+    "editor.mouseWheelZoom": true,
+
+    // Hiệu ứng cuộn trang mượt mà
+    "editor.smoothScrolling": true,
+    "editor.cursorBlinking": "smooth",
+    "editor.cursorSmoothCaretAnimation": "on",
+
+    // =========================================================================
+    // 2. CODELENS THÔNG MINH CHO JAVA & ANDROID (HIỂN THỊ THAM CHIẾU TRÊN ĐẦU CODE)
+    // =========================================================================
+    // Hiển thị số lượt gọi hàm/biến (References) ngay trên đầu hàm để click xem nhanh
+    "java.referencesCodeLens.enabled": true,
+    // Hiển thị số lượng class triển khai (Implementations) trên đầu Interface
+    "java.implementationsCodeLens.enabled": true,
+
+    // Tự động tối ưu và sắp xếp gọn gàng các dòng import khi lưu file Java (loại bỏ import thừa)
+    "java.saveActions.organizeImports": true,
+    "java.autobuild.enabled": true,
+
+    // =========================================================================
+    // 3. TỰ ĐỘNG CĂN CHỈNH & ĐỊNH DẠNG CODE (FORMAT & AUTO-CLEAN ON SAVE)
+    // =========================================================================
+    // Tự động căn lề và làm đẹp code mỗi khi nhấn Ctrl + S
+    "editor.formatOnSave": true,
+    // Tự động căn chỉnh khi dán code mới vào file
+    "editor.formatOnPaste": true,
+    // Tự động lưu file khi chuyển cửa sổ (tránh mất code khi chuyển qua app khác)
+    "files.autoSave": "onFocusChange",
+    // Tự động xóa các khoảng trắng thừa ở cuối mỗi dòng
+    "files.trimTrailingWhitespace": true,
+    // Tự động thêm 1 dòng trống chuẩn ở cuối file
+    "files.insertFinalNewline": true,
+
+    // =========================================================================
+    // 4. TRỢ LÝ GÕ CODE & TỰ ĐỘNG ĐÓNG NGOẶC (INTELLISENSE & BRACKETS)
+    // =========================================================================
+    // Tô màu đồng bộ các cặp ngoặc (), {}, [] theo từng cấp màu khác nhau để không hoa mắt
+    "editor.bracketPairColorization.enabled": true,
+    "editor.guides.bracketPairs": "active",
+    "editor.guides.indentation": true,
+
+    // Tự động đóng ngoặc và nháy kép khi gõ
+    "editor.autoClosingBrackets": "always",
+    "editor.autoClosingQuotes": "always",
+    "editor.autoClosingDelete": "always",
+
+    // Bảng gợi ý tham số hàm (Parameter Hints) khi mở ngoặc "("
+    "editor.parameterHints.enabled": true,
+    "editor.suggestSelection": "first",
+    "editor.snippetSuggestions": "top",
+    "editor.tabCompletion": "on",
+
+    // =========================================================================
+    // 5. ĐỊNH DẠNG LAYOUT XML CHO ANDROID
+    // =========================================================================
+    // Tự động xuống dòng các thuộc tính XML dài trong layout Android giúp code cực gọn
+    "xml.format.splitAttributes": true,
+    "xml.format.joinCDATALines": false,
+    "xml.autoCloseTags": true,
+
+    // =========================================================================
+    // 6. MÃ HÓA KÝ TỰ & TERMINAL MẶC ĐỊNH
+    // =========================================================================
+    "files.encoding": "utf8",
+    "terminal.integrated.defaultProfile.windows": "PowerShell"
+}

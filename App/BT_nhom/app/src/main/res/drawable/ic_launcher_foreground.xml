@@ -1,0 +1,52 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bóng đổ nhẹ 3D của ngôi nhà -->
+    <group
+        android:translateX="26.5"
+        android:translateY="28"
+        android:scaleX="1.28"
+        android:scaleY="1.28"
+        android:pivotX="28"
+        android:pivotY="28">
+        <path
+            android:fillColor="#33000000"
+            android:pathData="M28,7.5L8.75,22.875V44.25C8.75,45.9069 10.0931,47.25 11.75,47.25H44.25C45.9069,47.25 47.25,45.9069 47.25,44.25V22.875L28,7.5Z" />
+    </group>
+
+    <!-- Biểu tượng Logo RentHub chính căn giữa hoàn hảo -->
+    <group
+        android:translateX="26"
+        android:translateY="26"
+        android:scaleX="1.28"
+        android:scaleY="1.28"
+        android:pivotX="28"
+        android:pivotY="28">
+
+        <!-- Nền mờ kính bên trong thân nhà -->
+        <path
+            android:fillColor="#33FFFFFF"
+            android:pathData="M28,8.75L10.5,22.75V44.625C10.5,45.3543 10.7897,46.0538 11.3055,46.5695C11.8212,47.0853 12.5207,47.375 13.25,47.375H42.75C43.4793,47.375 44.1788,47.0853 44.6945,46.5695C45.2103,46.0538 45.5,45.3543 45.5,44.625V22.75L28,8.75Z" />
+
+        <!-- Viền nhà màu trắng tinh vững chãi -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M28,7.5L8.75,22.875V44.25C8.75,45.9069 10.0931,47.25 11.75,47.25H44.25C45.9069,47.25 47.25,45.9069 47.25,44.25V22.875L28,7.5Z" />
+
+        <!-- Ổ khóa An Tâm Cư Trú màu vàng ánh kim -->
+        <path
+            android:fillColor="#FFC107"
+            android:pathData="M28,23.5C25.0,23.5 22.8,25.7 22.8,28.6C22.8,30.5 23.8,32.2 25.3,33.0V38.2C25.3,39.6 26.5,40.7 28,40.7C29.5,40.7 30.7,39.6 30.7,38.2V33.0C32.2,32.2 33.2,30.5 33.2,28.6C33.2,25.7 31.0,23.5 28,23.5Z" />
+
+        <!-- Lỗ khóa trắng tinh xảo -->
+        <path
+            android:fillColor="#0B3C68"
+            android:pathData="M28,26.5C26.9,26.5 26.0,27.4 26.0,28.5C26.0,29.3 26.5,30.0 27.2,30.3V33.5C27.2,33.9 27.6,34.3 28,34.3C28.4,34.3 28.8,33.9 28.8,33.5V30.3C29.5,30.0 30.0,29.3 30.0,28.5C30.0,27.4 29.1,26.5 28,26.5Z" />
+    </group>
+</vector>

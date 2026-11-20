@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ======================================================== -->
+    <!-- 1. MÀU CƠ BẢN HỆ THỐNG - DARK THEME                      -->
+    <!-- ======================================================== -->
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+    <color name="transparent">#00000000</color>
+    <color name="text_on_primary">#FFFFFFFF</color>
+
+    <!-- ======================================================== -->
+    <!-- 2. MÀU THƯƠNG HIỆU CHỦ ĐẠO (PRIMARY - DARK THEME)        -->
+    <!-- ======================================================== -->
+    <color name="primary">#3B9AE8</color>               <!-- Xanh dương sáng dịu mắt trên nền tối -->
+    <color name="primary_dark">#005EA4</color>
+    <color name="primary_light">#162C46</color>         <!-- Xanh đậm làm nền các item chọn -->
+    <color name="primary_fixed">#162C46</color>
+    <color name="primary_container">#1A3D66</color>
+    <color name="primary_variant">#0B1B2D</color>
+
+    <!-- ======================================================== -->
+    <!-- 3. MÀU HÀNH ĐỘNG KHẨN / ĐẶC BIỆT (SECONDARY - DARK THEME)-->
+    <!-- ======================================================== -->
+    <color name="secondary">#FFA726</color>             <!-- Màu cam ấm -->
+    <color name="secondary_dark">#FB8C00</color>
+    <color name="secondary_light">#3E2700</color>
+    <color name="secondary_blue">#5E6EC7</color>
+    <color name="secondary_fixed">#2A284D</color>
+    <color name="on_secondary_fixed">#DEE0FF</color>
+
+    <color name="tertiary">#4ED8C7</color>
+    <color name="tertiary_fixed">#143834</color>
+    <color name="on_tertiary_fixed">#8DF5E4</color>
+    <color name="price_badge_dark">#E61E2024</color>
+    <color name="distance_badge_light">#33FFFFFF</color>
+
+    <!-- ======================================================== -->
+    <!-- 4. MÀU NỀN & BỀ MẶT HIỂN THỊ (SURFACE TOKENS - DARK)     -->
+    <!-- ======================================================== -->
+    <color name="background">#121316</color>            <!-- Nền tối chuẩn toàn app -->
+    <color name="surface">#181A1F</color>               <!-- Nền surface -->
+    <color name="surface_container_lowest">#1E2026</color> <!-- Nền thẻ card/dialog/input trong Dark Mode -->
+    <color name="surface_container_low">#23262E</color> <!-- Nền xám tối cho ô bento -->
+    <color name="surface_container">#2B2E38</color>     <!-- Nền phân cách -->
+    <color name="surface_container_high">#333742</color>
+    <color name="surface_container_highest">#3C404E</color>
+    <color name="surface_variant">#2B2E38</color>
+
+    <!-- ======================================================== -->
+    <!-- 5. MÀU CHỮ & NỘI DUNG VĂN BẢN (TYPOGRAPHY - DARK)        -->
+    <!-- ======================================================== -->
+    <color name="text_primary">#E6E8EE</color>          <!-- Chữ chính trắng sáng rõ nét -->
+    <color name="on_surface">#E6E8EE</color>
+    <color name="text_secondary">#A6AAB4</color>        <!-- Chữ phụ xám sáng dễ đọc -->
+    <color name="text_hint">#757984</color>             <!-- Chữ mờ gợi ý -->
+    <color name="text_disabled">#50545E</color>
+
+    <!-- ======================================================== -->
+    <!-- 6. MÀU ĐƯỜNG KẺ & ĐƯỜNG VIỀN KHUNG (DARK)               -->
+    <!-- ======================================================== -->
+    <color name="divider">#2A2D36</color>               <!-- Đường kẻ ngang phân cách tối -->
+    <color name="border">#383C47</color>                <!-- Viền thẻ card/input tối -->
+    <color name="border_focus">#3B9AE8</color>
+    <color name="outline_variant">#383C47</color>
+    <color name="outline">#757984</color>
+    <color name="on_surface_variant">#A6AAB4</color>
+
+    <!-- ======================================================== -->
+    <!-- 7. MÀU TRẠNG THÁI BÀI ĐĂNG & LỊCH HẸN (DARK)            -->
+    <!-- ======================================================== -->
+    <color name="status_available">#4ED8C7</color>
+    <color name="status_available_bg">#13332B</color>
+    <color name="status_pending">#FFB74D</color>
+    <color name="status_pending_bg">#3E2700</color>
+    <color name="status_rejected">#FF897D</color>
+    <color name="status_rejected_bg">#3D1414</color>
+    <color name="status_rented">#9E9E9E</color>
+    <color name="status_rented_bg">#282A30</color>
+
+    <!-- ======================================================== -->
+    <!-- 8. MÀU HUY HIỆU VAI TRÒ (ROLE BADGES - DARK)             -->
+    <!-- ======================================================== -->
+    <color name="role_tenant">#3B9AE8</color>
+    <color name="role_landlord">#FFA726</color>
+    <color name="role_admin">#BA68C8</color>
+
+    <!-- ======================================================== -->
+    <!-- 9. MÀU TƯƠNG TÁC (DARK)                                 -->
+    <!-- ======================================================== -->
+    <color name="rating_star">#FFD54F</color>
+    <color name="favorite_red">#FF5252</color>
+</resources>

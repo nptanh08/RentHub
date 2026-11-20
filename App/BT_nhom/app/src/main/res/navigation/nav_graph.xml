@@ -1,0 +1,680 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/splashFragment">
+
+    <!-- 1. Màn hình Khởi động (SplashFragment) -->
+    <fragment
+        android:id="@+id/splashFragment"
+        android:name="com.project.homefinder.feature.auth.splash.SplashFragment"
+        android:label="SplashFragment"
+        tools:layout="@layout/fragment_splash">
+        
+        <action
+            android:id="@+id/action_splash_to_onboarding"
+            app:destination="@id/onboardingFragment"
+            app:popUpTo="@id/splashFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_splash_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/splashFragment"
+            app:popUpToInclusive="true" />
+            
+        <action
+            android:id="@+id/action_splash_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/splashFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_splash_to_landlord_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/splashFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_splash_to_admin"
+            app:destination="@id/adminDashboardFragment"
+            app:popUpTo="@id/splashFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 2. Màn hình Giới thiệu (OnboardingFragment) -->
+    <fragment
+        android:id="@+id/onboardingFragment"
+        android:name="com.project.homefinder.feature.auth.onboarding.OnboardingFragment"
+        android:label="OnboardingFragment"
+        tools:layout="@layout/fragment_onboarding">
+        
+        <action
+            android:id="@+id/action_onboarding_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/onboardingFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_onboarding_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/onboardingFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 3. Màn hình Đăng nhập (LoginFragment) -->
+    <fragment
+        android:id="@+id/loginFragment"
+        android:name="com.project.homefinder.feature.auth.login.LoginFragment"
+        android:label="LoginFragment"
+        tools:layout="@layout/fragment_login">
+
+        <action
+            android:id="@+id/action_login_to_register"
+            app:destination="@id/registerFragment" />
+
+        <action
+            android:id="@+id/action_login_to_forgot_password"
+            app:destination="@id/forgotPasswordFragment" />
+
+        <action
+            android:id="@+id/action_login_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/loginFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_login_to_landlord_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/loginFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_login_to_admin"
+            app:destination="@id/adminDashboardFragment"
+            app:popUpTo="@id/loginFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 4. Màn hình Đăng ký (RegisterFragment) -->
+    <fragment
+        android:id="@+id/registerFragment"
+        android:name="com.project.homefinder.feature.auth.register.RegisterFragment"
+        android:label="RegisterFragment"
+        tools:layout="@layout/fragment_register">
+
+        <action
+            android:id="@+id/action_register_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/registerFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_register_to_landlord_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/registerFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_register_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/registerFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 5. Màn hình Quên mật khẩu (ForgotPasswordFragment) -->
+    <fragment
+        android:id="@+id/forgotPasswordFragment"
+        android:name="com.project.homefinder.feature.auth.forgot.ForgotPasswordFragment"
+        android:label="ForgotPasswordFragment"
+        tools:layout="@layout/fragment_forgot_password" />
+
+    <!-- 5.1. Màn hình Xác thực OTP (OtpVerificationFragment) -->
+    <fragment
+        android:id="@+id/otpVerificationFragment"
+        android:name="com.project.homefinder.feature.auth.forgot.OtpVerificationFragment"
+        android:label="OtpVerificationFragment"
+        tools:layout="@layout/fragment_otp_verification">
+
+        <action
+            android:id="@+id/action_otp_to_reset_password"
+            app:destination="@id/resetPasswordFragment" />
+    </fragment>
+
+    <!-- 5.2. Màn hình Đặt lại mật khẩu mới (ResetPasswordFragment) -->
+    <fragment
+        android:id="@+id/resetPasswordFragment"
+        android:name="com.project.homefinder.feature.auth.forgot.ResetPasswordFragment"
+        android:label="ResetPasswordFragment"
+        tools:layout="@layout/fragment_reset_password">
+
+        <action
+            android:id="@+id/action_reset_password_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/loginFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 6. Màn hình Trang chủ (HomeFragment) -->
+    <fragment
+        android:id="@+id/homeFragment"
+        android:name="com.project.homefinder.feature.tenant.home.HomeFragment"
+        android:label="HomeFragment"
+        tools:layout="@layout/fragment_home">
+
+        <action
+            android:id="@+id/action_home_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_home_to_search"
+            app:destination="@id/searchFragment" />
+
+        <action
+            android:id="@+id/action_home_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+
+        <action
+            android:id="@+id/action_home_to_favorites"
+            app:destination="@id/favoritesFragment" />
+
+        <action
+            android:id="@+id/action_home_to_appointments"
+            app:destination="@id/appointmentsFragment" />
+
+        <action
+            android:id="@+id/action_home_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_home_to_profile"
+            app:destination="@id/tenantProfileFragment" />
+
+        <action
+            android:id="@+id/action_home_to_landlord_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_home_to_notifications"
+            app:destination="@id/notificationsFragment" />
+
+        <action
+            android:id="@+id/action_home_to_landlord_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_home_to_admin"
+            app:destination="@id/adminDashboardFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 7. Màn hình Tìm kiếm & Bộ lọc (SearchFragment) -->
+    <fragment
+        android:id="@+id/searchFragment"
+        android:name="com.project.homefinder.feature.tenant.search.SearchFragment"
+        android:label="SearchFragment"
+        tools:layout="@layout/fragment_search">
+
+        <action
+            android:id="@+id/action_search_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+
+        <action
+            android:id="@+id/action_search_to_map"
+            app:destination="@id/mapSearchFragment" />
+    </fragment>
+
+    <!-- 8. Màn hình Chi tiết phòng trọ (RoomDetailFragment - SCR_09) -->
+    <fragment
+        android:id="@+id/roomDetailFragment"
+        android:name="com.project.homefinder.feature.tenant.detail.RoomDetailFragment"
+        android:label="RoomDetailFragment"
+        tools:layout="@layout/fragment_room_detail">
+
+        <action
+            android:id="@+id/action_room_detail_to_gallery"
+            app:destination="@id/imageGalleryFragment" />
+
+        <action
+            android:id="@+id/action_room_detail_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_room_detail_to_book_appointment"
+            app:destination="@id/bookAppointmentFragment" />
+    </fragment>
+
+    <!-- 9. Màn hình Xem bộ sưu tập ảnh toàn màn hình (ImageGalleryFragment - SCR_10) -->
+    <fragment
+        android:id="@+id/imageGalleryFragment"
+        android:name="com.project.homefinder.feature.tenant.detail.ImageGalleryFragment"
+        android:label="ImageGalleryFragment"
+        tools:layout="@layout/fragment_image_gallery" />
+
+    <!-- 10. Màn hình Tìm kiếm trên Bản đồ (MapSearchFragment - SCR_11) -->
+    <fragment
+        android:id="@+id/mapSearchFragment"
+        android:name="com.project.homefinder.feature.tenant.map.MapSearchFragment"
+        android:label="MapSearchFragment"
+        tools:layout="@layout/fragment_map_search">
+
+        <action
+            android:id="@+id/action_map_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+
+        <action
+            android:id="@+id/action_map_to_home"
+            app:destination="@id/homeFragment" />
+    </fragment>
+
+    <!-- 11. Màn hình Phòng trọ Yêu thích (FavoritesFragment - SCR_13) -->
+    <fragment
+        android:id="@+id/favoritesFragment"
+        android:name="com.project.homefinder.feature.tenant.favorites.FavoritesFragment"
+        android:label="FavoritesFragment"
+        tools:layout="@layout/fragment_favorites">
+
+        <action
+            android:id="@+id/action_favorites_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_favorites_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+
+        <action
+            android:id="@+id/action_favorites_to_appointments"
+            app:destination="@id/appointmentsFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_favorites_to_profile"
+            app:destination="@id/tenantProfileFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_favorites_to_landlord_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_favorites_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_favorites_to_notifications"
+            app:destination="@id/notificationsFragment" />
+    </fragment>
+
+    <!-- 12. Màn hình Đặt lịch xem phòng (BookAppointmentFragment - SCR_12) -->
+    <fragment
+        android:id="@+id/bookAppointmentFragment"
+        android:name="com.project.homefinder.feature.tenant.appointments.BookAppointmentFragment"
+        android:label="BookAppointmentFragment"
+        tools:layout="@layout/fragment_book_appointment">
+
+        <action
+            android:id="@+id/action_book_to_appointments"
+            app:destination="@id/appointmentsFragment"
+            app:popUpTo="@id/roomDetailFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 13. Màn hình Lịch hẹn của tôi - Tab 3 (AppointmentsFragment - SCR_14) -->
+    <fragment
+        android:id="@+id/appointmentsFragment"
+        android:name="com.project.homefinder.feature.tenant.appointments.AppointmentsFragment"
+        android:label="AppointmentsFragment"
+        tools:layout="@layout/fragment_appointments">
+
+        <action
+            android:id="@+id/action_appointments_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_appointments_to_favorites"
+            app:destination="@id/favoritesFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_appointments_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+
+        <action
+            android:id="@+id/action_appointments_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_appointments_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_appointments_to_profile"
+            app:destination="@id/tenantProfileFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_appointments_to_landlord_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_appointments_to_notifications"
+            app:destination="@id/notificationsFragment" />
+
+        <action
+            android:id="@+id/action_appointments_to_landlord_appointments"
+            app:destination="@id/landlordAppointmentsFragment"
+            app:popUpTo="@id/appointmentsFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 14. Màn hình Hồ sơ cá nhân - Tab 4 (TenantProfileFragment - SCR_15) -->
+    <fragment
+        android:id="@+id/tenantProfileFragment"
+        android:name="com.project.homefinder.feature.tenant.profile.TenantProfileFragment"
+        android:label="TenantProfileFragment"
+        tools:layout="@layout/fragment_tenant_profile">
+
+        <action
+            android:id="@+id/action_profile_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_profile_to_favorites"
+            app:destination="@id/favoritesFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_profile_to_appointments"
+            app:destination="@id/appointmentsFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_profile_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_profile_to_notifications"
+            app:destination="@id/notificationsFragment" />
+
+        <action
+            android:id="@+id/action_profile_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_tenant_profile_to_landlord_profile"
+            app:destination="@id/landlordProfileFragment"
+            app:popUpTo="@id/tenantProfileFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 15. Màn hình Thông báo riêng biệt (NotificationsFragment) -->
+    <fragment
+        android:id="@+id/notificationsFragment"
+        android:name="com.project.homefinder.feature.tenant.notifications.NotificationsFragment"
+        android:label="NotificationsFragment"
+        tools:layout="@layout/fragment_notifications">
+
+        <action
+            android:id="@+id/action_notifications_to_home"
+            app:destination="@id/homeFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_notifications_to_favorites"
+            app:destination="@id/favoritesFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_notifications_to_appointments"
+            app:destination="@id/appointmentsFragment"
+            app:popUpTo="@id/homeFragment"
+            app:popUpToInclusive="false" />
+
+        <action
+            android:id="@+id/action_notifications_to_landlord_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_notifications_to_landlord_appointments"
+            app:destination="@id/landlordAppointmentsFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="false" />
+    </fragment>
+
+    <!-- 16. Phân hệ Chủ trọ - Bảng điều khiển Tổng quan (LandlordDashboardFragment) -->
+    <fragment
+        android:id="@+id/landlordDashboardFragment"
+        android:name="com.project.homefinder.feature.landlord.dashboard.LandlordDashboardFragment"
+        android:label="LandlordDashboardFragment"
+        tools:layout="@layout/fragment_landlord_dashboard">
+
+        <action
+            android:id="@+id/action_landlord_to_market_home"
+            app:destination="@id/landlordMarketBenchmarkingFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_notifications"
+            app:destination="@id/notificationsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_rooms"
+            app:destination="@id/landlordRoomsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_appointments"
+            app:destination="@id/landlordAppointmentsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_post_room"
+            app:destination="@id/landlordPostRoomFragment" />
+
+        <action
+            android:id="@+id/action_landlord_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 17. Phân hệ Chủ trọ - Quản lý Danh sách Phòng của tôi (LandlordRoomsFragment) -->
+    <fragment
+        android:id="@+id/landlordRoomsFragment"
+        android:name="com.project.homefinder.feature.landlord.rooms.LandlordRoomsFragment"
+        android:label="LandlordRoomsFragment"
+        tools:layout="@layout/fragment_landlord_rooms">
+
+        <action
+            android:id="@+id/action_rooms_to_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_rooms_to_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_rooms_to_market_home"
+            app:destination="@id/landlordMarketBenchmarkingFragment" />
+
+        <action
+            android:id="@+id/action_rooms_to_post_room"
+            app:destination="@id/landlordPostRoomFragment" />
+
+        <action
+            android:id="@+id/action_rooms_to_appointments"
+            app:destination="@id/landlordAppointmentsFragment" />
+
+        <action
+            android:id="@+id/action_rooms_to_room_detail"
+            app:destination="@id/roomDetailFragment" />
+    </fragment>
+
+    <!-- 18. Phân hệ Chủ trọ - Đăng Tin Cho Thuê Phòng (LandlordPostRoomFragment) -->
+    <fragment
+        android:id="@+id/landlordPostRoomFragment"
+        android:name="com.project.homefinder.feature.landlord.post.LandlordPostRoomFragment"
+        android:label="LandlordPostRoomFragment"
+        tools:layout="@layout/fragment_landlord_post_room">
+
+        <action
+            android:id="@+id/action_post_to_rooms"
+            app:destination="@id/landlordRoomsFragment"
+            app:popUpTo="@id/landlordRoomsFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_post_to_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_post_to_map"
+            app:destination="@id/mapSearchFragment" />
+    </fragment>
+
+    <!-- 19. Phân hệ Chủ trọ - Quản lý Lịch hẹn xem phòng (LandlordAppointmentsFragment) -->
+    <fragment
+        android:id="@+id/landlordAppointmentsFragment"
+        android:name="com.project.homefinder.feature.landlord.appointments.LandlordAppointmentsFragment"
+        android:label="LandlordAppointmentsFragment"
+        tools:layout="@layout/fragment_landlord_appointments">
+
+        <action
+            android:id="@+id/action_landlord_appointments_to_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_landlord_appointments_to_rooms"
+            app:destination="@id/landlordRoomsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_appointments_to_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_landlord_appointments_to_market"
+            app:destination="@id/landlordMarketBenchmarkingFragment" />
+
+        <action
+            android:id="@+id/action_landlord_appointments_to_notifications"
+            app:destination="@id/notificationsFragment" />
+    </fragment>
+
+    <!-- 20. Phân hệ Chủ trọ - Khảo sát thị trường & Phân tích đối thủ (LandlordMarketBenchmarkingFragment) -->
+    <fragment
+        android:id="@+id/landlordMarketBenchmarkingFragment"
+        android:name="com.project.homefinder.feature.landlord.market.LandlordMarketBenchmarkingFragment"
+        android:label="LandlordMarketBenchmarkingFragment"
+        tools:layout="@layout/fragment_landlord_market_benchmarking">
+
+        <action
+            android:id="@+id/action_market_to_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_market_to_rooms"
+            app:destination="@id/landlordRoomsFragment" />
+
+        <action
+            android:id="@+id/action_market_to_appointments"
+            app:destination="@id/landlordAppointmentsFragment" />
+
+        <action
+            android:id="@+id/action_market_to_profile"
+            app:destination="@id/landlordProfileFragment" />
+
+        <action
+            android:id="@+id/action_market_to_map"
+            app:destination="@id/mapSearchFragment" />
+
+        <action
+            android:id="@+id/action_market_to_post_room"
+            app:destination="@id/landlordPostRoomFragment" />
+    </fragment>
+
+    <!-- 21. Phân hệ Chủ trọ - Hồ Sơ & Quản Lý Tài Khoản (LandlordProfileFragment) -->
+    <fragment
+        android:id="@+id/landlordProfileFragment"
+        android:name="com.project.homefinder.feature.landlord.profile.LandlordProfileFragment"
+        android:label="LandlordProfileFragment"
+        tools:layout="@layout/fragment_landlord_profile">
+
+        <action
+            android:id="@+id/action_landlord_profile_to_dashboard"
+            app:destination="@id/landlordDashboardFragment"
+            app:popUpTo="@id/landlordDashboardFragment"
+            app:popUpToInclusive="true" />
+
+        <action
+            android:id="@+id/action_landlord_profile_to_rooms"
+            app:destination="@id/landlordRoomsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_profile_to_appointments"
+            app:destination="@id/landlordAppointmentsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_profile_to_market"
+            app:destination="@id/landlordMarketBenchmarkingFragment" />
+
+        <action
+            android:id="@+id/action_landlord_profile_to_notifications"
+            app:destination="@id/notificationsFragment" />
+
+        <action
+            android:id="@+id/action_landlord_profile_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- 22. Phân hệ Quản trị viên - Bảng Điều Khiển Admin (AdminDashboardFragment) -->
+    <fragment
+        android:id="@+id/adminDashboardFragment"
+        android:name="com.project.homefinder.feature.admin.dashboard.AdminDashboardFragment"
+        android:label="AdminDashboardFragment"
+        tools:layout="@layout/fragment_admin_dashboard">
+
+        <action
+            android:id="@+id/action_admin_to_login"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+</navigation>

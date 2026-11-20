@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="56dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <!-- Nền nhà mờ -->
+    <path
+        android:fillColor="#1F005EA4"
+        android:pathData="M28,8.75L10.5,22.75V44.625C10.5,45.3543 10.7897,46.0538 11.3055,46.5695C11.8212,47.0853 12.5207,47.375 13.25,47.375H42.75C43.4793,47.375 44.1788,47.0853 44.6945,46.5695C45.2103,46.0538 45.5,45.3543 45.5,44.625V22.75L28,8.75Z" />
+    <!-- Viền nhà -->
+    <path
+        android:strokeColor="@color/primary"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M28,7.5L8.75,22.875V44.25C8.75,45.9069 10.0931,47.25 11.75,47.25H44.25C45.9069,47.25 47.25,45.9069 47.25,44.25V22.875L28,7.5Z" />
+    <!-- Lỗ khóa chính giữa -->
+    <path
+        android:fillColor="@color/primary"
+        android:pathData="M28,24.5C25.5147,24.5 23.5,26.5147 23.5,29C23.5,30.6863 24.4286,32.1554 25.8,32.9286V37.75C25.8,38.965 26.785,39.95 28,39.95C29.215,39.95 30.2,38.965 30.2,37.75V32.9286C31.5714,32.1554 32.5,30.6863 32.5,29C32.5,26.5147 30.4853,24.5 28,24.5Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,27C27.03,27 26.25,27.78 26.25,28.75C26.25,29.72 27.03,30.5 28,30.5C28.97,30.5 29.75,29.72 29.75,28.75C29.75,27.78 28.97,27 28,27Z" />
+</vector>

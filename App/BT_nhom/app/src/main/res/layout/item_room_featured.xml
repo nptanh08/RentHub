@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="250dp"
+    android:layout_height="wrap_content"
+    android:layout_marginVertical="2dp"
+    android:layout_marginEnd="12dp"
+    app:cardBackgroundColor="@color/surface_container_lowest"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="1.5dp"
+    app:strokeColor="@color/border"
+    app:strokeWidth="0.8dp">
+
+    <!-- Cấu trúc phẳng 100% bằng ConstraintLayout hiện đại -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <!-- 1. Ảnh phòng: Tỉ lệ chuẩn 16:10 tự co giãn responsive -->
+        <ImageView
+            android:id="@+id/ivRoomThumb"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="Room Thumbnail"
+            android:scaleType="centerCrop"
+            android:src="@drawable/placeholder_room"
+            app:layout_constraintDimensionRatio="16:10"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- 2. Nhãn Giá tối màu neo góc trên trái ảnh -->
+        <TextView
+            android:id="@+id/tvRoomPriceBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_badge_price_dark"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:text="3.2 tr/tháng"
+            android:textColor="@color/white"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:layout_constraintStart_toStartOf="@id/ivRoomThumb"
+            app:layout_constraintTop_toTopOf="@id/ivRoomThumb" />
+
+        <!-- 3. Nút Tim yêu thích neo góc trên phải ảnh -->
+        <FrameLayout
+            android:id="@+id/btnFavorite"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_circle_icon"
+            android:clickable="true"
+            android:elevation="2dp"
+            android:focusable="true"
+            app:layout_constraintEnd_toEndOf="@id/ivRoomThumb"
+            app:layout_constraintTop_toTopOf="@id/ivRoomThumb">
+
+            <ImageView
+                android:id="@+id/ivFavoriteHeart"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="Favorite"
+                android:src="@drawable/ic_heart_outline"
+                app:tint="@color/text_hint" />
+        </FrameLayout>
+
+        <!-- 4. Nhãn Khoảng cách / Địa điểm neo góc dưới trái ảnh -->
+        <LinearLayout
+            android:id="@+id/layoutDistanceBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_badge_distance"
+            android:elevation="1dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            app:layout_constraintBottom_toBottomOf="@id/ivRoomThumb"
+            app:layout_constraintStart_toStartOf="@id/ivRoomThumb">
+
+            <ImageView
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:contentDescription="Distance"
+                android:src="@drawable/ic_near_me"
+                app:tint="@color/primary" />
+
+            <TextView
+                android:id="@+id/tvDistanceInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="Cách trung tâm 500m"
+                android:textColor="@color/text_primary"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 5. Tiêu đề phòng -->
+        <TextView
+            android:id="@+id/tvRoomTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Phòng khép kín ngõ 124 Vĩnh Tuy"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ivRoomThumb" />
+
+        <!-- 6. Icon diện tích -->
+        <ImageView
+            android:id="@+id/ivAreaIcon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="Area"
+            android:src="@drawable/ic_square_foot"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tvRoomTitle"
+            app:tint="@color/text_hint" />
+
+        <!-- 7. Số diện tích (m²) -->
+        <TextView
+            android:id="@+id/tvRoomArea"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="22m²"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="@id/ivAreaIcon"
+            app:layout_constraintStart_toEndOf="@id/ivAreaIcon"
+            app:layout_constraintTop_toTopOf="@id/ivAreaIcon" />
+
+        <!-- 8. Chip điểm nổi bật (Tự do giờ giấc / Ban công view) -->
+        <TextView
+            android:id="@+id/tvHighlightTag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_tag_chip"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:text="Tự do giờ giấc"
+            android:textColor="@color/text_secondary"
+            android:textSize="10sp"
+            app:layout_constraintBottom_toBottomOf="@id/ivAreaIcon"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/ivAreaIcon" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</com.google.android.material.card.MaterialCardView>

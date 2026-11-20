@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ======================================================== -->
+    <!-- 1. KHOẢNG CÁCH, LỀ & ĐỘ ĐỆM (SPACING, MARGIN & PADDING)  -->
+    <!-- ======================================================== -->
+    <dimen name="spacing_tiny">4dp</dimen>              <!-- Khoảng cách siêu nhỏ: giữa icon và chữ nhỏ -->
+    <dimen name="spacing_small">8dp</dimen>             <!-- Khoảng cách nhỏ: giữa các dòng chữ phụ, giữa các tag tiện ích -->
+    <dimen name="spacing_medium">12dp</dimen>           <!-- Khoảng cách vừa: lề trong của các ô nhập liệu, khoảng cách giữa các card -->
+    <dimen name="spacing_normal">16dp</dimen>           <!-- Khoảng cách chuẩn Android: lề trái/phải màn hình, padding trong thẻ phòng -->
+    <dimen name="spacing_large">20dp</dimen>            <!-- Khoảng cách lớn: giữa các khối nội dung lớn -->
+    <dimen name="spacing_xlarge">24dp</dimen>           <!-- Khoảng cách rất lớn: lề trên cùng màn hình, lề tiêu đề -->
+    <dimen name="spacing_xxlarge">32dp</dimen>          <!-- Khoảng cách cực lớn: khoảng cách trước nút bấm cuối trang -->
+
+    <!-- ======================================================== -->
+    <!-- 2. ĐỘ BO GÓC CỦA CÁC THÀNH PHẦN (CORNER RADIUS)          -->
+    <!-- ======================================================== -->
+    <dimen name="radius_small">8dp</dimen>              <!-- Bo góc nhỏ: Badge trạng thái (Còn phòng/Chờ duyệt) -->
+    <dimen name="radius_medium">12dp</dimen>            <!-- Bo góc vừa: Nút bấm Đăng nhập, Khung ô nhập liệu (EditText) -->
+    <dimen name="radius_large">16dp</dimen>             <!-- Bo góc lớn: Thẻ hiển thị phòng trọ (CardView), Ảnh thumbnail -->
+    <dimen name="radius_xlarge">24dp</dimen>            <!-- Bo góc rất lớn: Đỉnh của Hộp thoại trượt từ dưới lên (BottomSheet) -->
+    <dimen name="radius_round">100dp</dimen>            <!-- Bo tròn hoàn toàn: Nút tìm kiếm tròn, nút chip con nhộng -->
+
+    <!-- ======================================================== -->
+    <!-- 3. CỠ CHỮ CHUẨN (TYPOGRAPHY TEXT SIZES)                  -->
+    <!-- ======================================================== -->
+    <dimen name="text_caption">11sp</dimen>             <!-- Chữ chú thích siêu nhỏ: Chữ ghi chú bản quyền, nhãn icon dưới đáy -->
+    <dimen name="text_small">12sp</dimen>               <!-- Chữ nhỏ: Thời gian đăng tin, lượt xem, diện tích tóm tắt -->
+    <dimen name="text_body">14sp</dimen>                <!-- Chữ nội dung thông thường: Địa chỉ, đoạn mô tả phòng, chữ trong ô nhập -->
+    <dimen name="text_subtitle">16sp</dimen>            <!-- Chữ tiêu đề vừa: Chữ trên nút bấm chính, giá tiền hiển thị trên card -->
+    <dimen name="text_title">18sp</dimen>               <!-- Chữ tiêu đề lớn: Tên phòng trọ, tên mục (Ví dụ: "Phòng mới đăng") -->
+    <dimen name="text_headline">22sp</dimen>            <!-- Chữ tiêu đề trang: Tiêu đề màn hình "Đăng nhập", "Chi tiết phòng" -->
+    <dimen name="text_display">28sp</dimen>             <!-- Chữ số cực to: Hiển thị giá tiền lớn trong màn hình Chi tiết -->
+
+    <!-- ======================================================== -->
+    <!-- 4. KÍCH THƯỚC CHIỀU CAO CỐ ĐỊNH CHUẨN                    -->
+    <!-- ======================================================== -->
+    <dimen name="button_height">48dp</dimen>            <!-- Chiều cao chuẩn của nút bấm (đủ to để ngón tay bấm không bị trượt) -->
+    <dimen name="input_height">52dp</dimen>             <!-- Chiều cao chuẩn của ô gõ chữ (Email, Mật khẩu) -->
+    <dimen name="bottom_nav_height">56dp</dimen>        <!-- Chiều cao của thanh điều hướng 4 tab dưới đáy màn hình -->
+    <dimen name="avatar_size_small">40dp</dimen>        <!-- Kích thước ảnh đại diện nhỏ: hiện cạnh bình luận hoặc tin nhắn -->
+    <dimen name="avatar_size_medium">56dp</dimen>       <!-- Kích thước ảnh đại diện vừa: trong thẻ thông tin chủ trọ -->
+    <dimen name="avatar_size_large">88dp</dimen>        <!-- Kích thước ảnh đại diện lớn: trong trang Hồ sơ cá nhân (Profile) -->
+
+    <!-- ======================================================== -->
+    <!-- 5. ĐỘ ĐỔ BÓNG / ĐỘ NỔI (ELEVATION)                       -->
+    <!-- ======================================================== -->
+    <dimen name="card_elevation">2dp</dimen>            <!-- Đổ bóng nhẹ: Giúp thẻ phòng trọ tách biệt nhẹ nhàng khỏi nền -->
+    <dimen name="card_elevation_hover">6dp</dimen>      <!-- Đổ bóng đậm: Khi người dùng bấm giữ vào thẻ phòng -->
+</resources>

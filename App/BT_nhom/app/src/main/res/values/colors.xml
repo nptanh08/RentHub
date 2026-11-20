@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ======================================================== -->
+    <!-- 1. MÀU CƠ BẢN HỆ THỐNG                                   -->
+    <!-- ======================================================== -->
+    <color name="white">#FFFFFFFF</color>               <!-- Màu trắng tinh -->
+    <color name="black">#FF000000</color>               <!-- Màu đen tuyền -->
+    <color name="transparent">#00000000</color>         <!-- Trong suốt (dùng cho viền hoặc nền ẩn) -->
+    <color name="text_on_primary">#FFFFFFFF</color>      <!-- Màu chữ trên nền primary -->
+
+    <!-- ======================================================== -->
+    <!-- 2. MÀU THƯƠNG HIỆU CHỦ ĐẠO (PRIMARY - XANH DƯƠNG)        -->
+    <!-- Dùng cho: Nút bấm chính, thanh tiêu đề, tab đang chọn    -->
+    <!-- ======================================================== -->
+    <color name="primary">#005EA4</color>               <!-- Xanh dương chuẩn RentHub Material 3 -->
+    <color name="primary_dark">#004881</color>          <!-- Xanh dương đậm: Khi người dùng bấm giữ nút -->
+    <color name="primary_light">#D3E4FF</color>         <!-- Xanh dương rất nhạt: Làm nền cho các ô tiện ích được tick chọn -->
+    <color name="primary_fixed">#D3E4FF</color>
+    <color name="primary_container">#0077CE</color>     <!-- Nền container màu xanh -->
+    <color name="primary_variant">#001C38</color>       <!-- Xanh dương tối -->
+
+    <!-- ======================================================== -->
+    <!-- 3. MÀU HÀNH ĐỘNG KHẨN / ĐẶC BIỆT (SECONDARY - CAM & TÍM) -->
+    <!-- Dùng cho: Các nút kêu gọi hành động ngay để khách bấm vào -->
+    <!-- ======================================================== -->
+    <color name="secondary">#FF6F00</color>             <!-- Màu cam nổi bật: Nút "Gọi ngay cho chủ nhà" -->
+    <color name="secondary_dark">#E65100</color>        <!-- Màu cam đậm: Trạng thái khi bấm giữ nút Gọi -->
+    <color name="secondary_light">#FFF3E0</color>       <!-- Màu cam rất nhạt: Nền badge thông báo ưu đãi -->
+    <color name="secondary_blue">#4858AB</color>        <!-- Màu xanh tím cho gradient banner -->
+    <color name="secondary_fixed">#DEE0FF</color>
+    <color name="on_secondary_fixed">#00105B</color>
+
+    <!-- Màu Tertiary (Xanh Teal xác thực) -->
+    <color name="tertiary">#00685D</color>
+    <color name="tertiary_fixed">#8DF5E4</color>
+    <color name="on_tertiary_fixed">#00201C</color>
+    <color name="price_badge_dark">#D91B1C1C</color>
+    <color name="distance_badge_light">#E6FFFFFF</color>
+
+    <!-- ======================================================== -->
+    <!-- 4. MÀU NỀN & BỀ MẶT HIỂN THỊ (SURFACE TOKENS)            -->
+    <!-- ======================================================== -->
+    <color name="background">#FCF9F8</color>            <!-- Nền chính toàn app -->
+    <color name="surface">#FCF9F8</color>               <!-- Nền surface -->
+    <color name="surface_container_lowest">#FFFFFF</color> <!-- Nền trắng tinh cho thẻ card/input -->
+    <color name="surface_container_low">#F6F3F2</color> <!-- Nền xám nhạt cho ô nhập liệu -->
+    <color name="surface_container">#F0EDED</color>     <!-- Nền phân cách -->
+    <color name="surface_container_high">#EAE7E7</color>
+    <color name="surface_container_highest">#E5E2E1</color>
+    <color name="surface_variant">#E5E2E1</color>
+
+    <!-- ======================================================== -->
+    <!-- 5. MÀU CHỮ & NỘI DUNG VĂN BẢN (TYPOGRAPHY)               -->
+    <!-- ======================================================== -->
+    <color name="text_primary">#1B1C1C</color>          <!-- Chữ chính đậm rõ nét -->
+    <color name="on_surface">#1B1C1C</color>            <!-- Token On Surface -->
+    <color name="text_secondary">#404752</color>        <!-- Chữ phụ màu xám -->
+    <color name="text_hint">#707783</color>             <!-- Chữ mờ gợi ý trong ô nhập -->
+    <color name="text_disabled">#BDBDBD</color>         <!-- Chữ bị vô hiệu hóa khi không cho bấm -->
+
+    <!-- ======================================================== -->
+    <!-- 6. MÀU ĐƯỜNG KẺ & ĐƯỜNG VIỀN KHUNG                      -->
+    <!-- ======================================================== -->
+    <color name="divider">#E0E0E0</color>               <!-- Đường kẻ ngang phân cách -->
+    <color name="border">#C0C7D4</color>                <!-- Viền xám mỏng của ô nhập liệu -->
+    <color name="border_focus">#005EA4</color>          <!-- Viền xanh sáng lên khi người dùng đang gõ chữ -->
+    <color name="outline_variant">#C0C7D4</color>       <!-- Màu xám Material 3 cho thanh kéo drag handle, viền phụ -->
+    <color name="outline">#707783</color>               <!-- Viền xám Material 3 -->
+    <color name="on_surface_variant">#404752</color>    <!-- Màu chữ/icon phụ trên nền surface variant -->
+
+    <!-- ======================================================== -->
+    <!-- 7. MÀU TRẠNG THÁI BÀI ĐĂNG & LỊCH HẸN                   -->
+    <!-- ======================================================== -->
+    <color name="status_available">#00685D</color>      <!-- Màu xanh teal: "Còn phòng" -->
+    <color name="status_available_bg">#E8F5E9</color>   <!-- Nền xanh lá nhạt -->
+    <color name="status_pending">#F57C00</color>        <!-- Màu vàng cam: "Chờ duyệt" -->
+    <color name="status_pending_bg">#FFF3E0</color>     <!-- Nền vàng nhạt -->
+    <color name="status_rejected">#BA1A1A</color>       <!-- Màu đỏ: "Từ chối" / Lỗi -->
+    <color name="status_rejected_bg">#FFDAD6</color>    <!-- Nền đỏ nhạt cảnh báo -->
+    <color name="status_rented">#616161</color>         <!-- Màu xám đậm: "Đã thuê" -->
+    <color name="status_rented_bg">#EEEEEE</color>
+
+    <!-- ======================================================== -->
+    <!-- 8. MÀU HUY HIỆU VAI TRÒ (ROLE BADGES)                    -->
+    <!-- ======================================================== -->
+    <color name="role_tenant">#005EA4</color>           <!-- Huy hiệu màu xanh: Khách tìm phòng -->
+    <color name="role_landlord">#FF6F00</color>         <!-- Huy hiệu màu cam: Chủ cho thuê -->
+    <color name="role_admin">#7B1FA2</color>            <!-- Huy hiệu màu tím: Quản trị viên -->
+
+    <!-- ======================================================== -->
+    <!-- 9. MÀU TƯƠNG TÁC NGƯỜI DÙNG & ĐÁNH GIÁ (INTERACTIVE)     -->
+    <!-- ======================================================== -->
+    <color name="rating_star">#FFB300</color>           <!-- Ngôi sao đánh giá -->
+    <color name="favorite_red">#E53935</color>          <!-- Trái tim yêu thích -->
+</resources>

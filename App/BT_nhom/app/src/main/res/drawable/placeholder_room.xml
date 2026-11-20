@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="250dp"
+    android:viewportWidth="400"
+    android:viewportHeight="250">
+    <!-- Nền xám nhạt -->
+    <path
+        android:fillColor="#EAE7E7"
+        android:pathData="M0,0h400v250h-400z" />
+    <!-- Vòng tròn nền icon -->
+    <path
+        android:fillColor="#D3E4FF"
+        android:pathData="M200,125m-45,0a45,45 0,1 1,90 0a45,45 0,1 1,-90 0" />
+    <!-- Biểu tượng phòng trọ/nhà ở -->
+    <path
+        android:fillColor="#005EA4"
+        android:pathData="M200,95L175,115v35h15v-25h20v25h15v-35z" />
+</vector>

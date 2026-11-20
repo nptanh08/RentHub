@@ -1,0 +1,41 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run App",
+            "type": "shell",
+            "command": ".\\gradlew installDebug ; adb wait-for-device; adb shell am start -n com.project.homefinder/.MainActivity",
+            "problemMatcher": [],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "View Logcat (App Only)",
+            "type": "shell",
+            "command": "adb wait-for-device; $p = \"$((adb shell pidof -s com.project.homefinder 2>$null))\".Trim(); if (-not $p) { Write-Host 'App chua bat! Dang mo app...' -ForegroundColor Yellow; adb shell am start -n com.project.homefinder/.MainActivity; Start-Sleep 2; $p = \"$((adb shell pidof -s com.project.homefinder 2>$null))\".Trim() }; if ($p) { adb logcat -v color --pid $p } else { adb logcat -v color }",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "new"
+            }
+        },
+        {
+            "label": "View Logcat (All)",
+            "type": "shell",
+            "command": "adb wait-for-device; adb logcat -v color",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "new"
+            }
+        },
+        {
+            "label": "Clear Logcat",
+            "type": "shell",
+            "command": "adb wait-for-device; adb logcat -c",
+            "problemMatcher": []
+        }
+    ]
+}

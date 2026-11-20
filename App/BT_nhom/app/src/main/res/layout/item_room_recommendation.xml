@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="14dp"
+    app:cardBackgroundColor="@color/surface_container_lowest"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="1.5dp"
+    app:strokeColor="@color/border"
+    app:strokeWidth="0.8dp">
+
+    <!-- Cấu trúc phẳng 100% bằng ConstraintLayout hiện đại -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="12dp">
+
+        <!-- 1. Ảnh phòng: Tỉ lệ màn ảnh rộng 16:9 tự co giãn chuẩn xác -->
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivRecThumb"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="Room Thumbnail"
+            android:scaleType="centerCrop"
+            android:src="@drawable/placeholder_room"
+            app:layout_constraintDimensionRatio="16:9"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
+
+        <!-- 2. Huy hiệu "Đã xác thực" neo góc trên trái ảnh -->
+        <LinearLayout
+            android:id="@+id/layoutVerifiedBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_badge_verified"
+            android:elevation="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            app:layout_constraintStart_toStartOf="@id/ivRecThumb"
+            app:layout_constraintTop_toTopOf="@id/ivRecThumb">
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:contentDescription="Verified"
+                android:src="@drawable/ic_verified"
+                app:tint="@color/white" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="Đã xác thực"
+                android:textColor="@color/white"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 2.1. Nút Tim yêu thích neo góc trên phải ảnh -->
+        <FrameLayout
+            android:id="@+id/btnRecFavorite"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_circle_icon"
+            android:backgroundTint="@color/surface_container_lowest"
+            android:clickable="true"
+            android:elevation="3dp"
+            android:focusable="true"
+            app:layout_constraintEnd_toEndOf="@id/ivRecThumb"
+            app:layout_constraintTop_toTopOf="@id/ivRecThumb">
+
+            <ImageView
+                android:id="@+id/ivRecFavorite"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="Favorite"
+                android:src="@drawable/ic_heart_outline" />
+        </FrameLayout>
+
+        <!-- 3. Huy hiệu Giá thuê neo góc dưới phải ảnh -->
+        <LinearLayout
+            android:id="@+id/layoutPriceBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_badge_distance"
+            android:elevation="2dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="4dp"
+            app:layout_constraintBottom_toBottomOf="@id/ivRecThumb"
+            app:layout_constraintEnd_toEndOf="@id/ivRecThumb">
+
+            <TextView
+                android:id="@+id/tvRecPrice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="3.8 tr"
+                android:textColor="@color/primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="/tháng"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 4. Tiêu đề phòng -->
+        <TextView
+            android:id="@+id/tvRecTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Chung cư mini cao cấp ngõ 156 Lạc Trung"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ivRecThumb" />
+
+        <!-- 5. Hàng Chip Tiện ích & Diện tích -->
+        <LinearLayout
+            android:id="@+id/layoutFeatureChips"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tvRecTitle">
+
+            <TextView
+                android:id="@+id/tvChipArea"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_tag_chip"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="3dp"
+                android:text="25m²"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvChip1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_tag_chip"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="3dp"
+                android:text="Có gác lửng"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvChip2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_tag_chip"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="3dp"
+                android:text="Điều hòa"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvChip3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_tag_chip"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="3dp"
+                android:text="Không chung chủ"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 6. Đường kẻ phân cách mỏng -->
+        <View
+            android:id="@+id/viewDivider"
+            android:layout_width="0dp"
+            android:layout_height="0.8dp"
+            android:layout_marginVertical="8dp"
+            android:background="@color/surface_container"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layoutFeatureChips" />
+
+        <!-- 7. Đánh giá sao -->
+        <TextView
+            android:id="@+id/tvRecRating"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="★ 4.9"
+            android:textColor="@color/secondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/viewDivider" />
+
+        <!-- 8. Số lượng đánh giá -->
+        <TextView
+            android:id="@+id/tvRecReviewCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="(24 đánh giá)"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="@id/tvRecRating"
+            app:layout_constraintStart_toEndOf="@id/tvRecRating"
+            app:layout_constraintTop_toTopOf="@id/tvRecRating" />
+
+        <!-- 9. Khoảng cách địa điểm neo lề phải -->
+        <TextView
+            android:id="@+id/tvRecDistance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Cách trung tâm 500m"
+            android:textColor="@color/primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/tvRecRating"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tvRecRating" />
+
+        <!-- 10. Icon phương tiện neo bên trái chữ khoảng cách -->
+        <ImageView
+            android:id="@+id/ivCommuteIcon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="Commute"
+            android:src="@drawable/ic_directions_walk"
+            app:layout_constraintBottom_toBottomOf="@id/tvRecDistance"
+            app:layout_constraintEnd_toStartOf="@id/tvRecDistance"
+            app:layout_constraintTop_toTopOf="@id/tvRecDistance"
+            app:tint="@color/primary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</com.google.android.material.card.MaterialCardView>
