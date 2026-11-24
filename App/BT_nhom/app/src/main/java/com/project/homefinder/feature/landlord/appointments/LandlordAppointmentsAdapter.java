@@ -2,6 +2,7 @@ package com.project.homefinder.feature.landlord.appointments;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,7 +25,12 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
         void onCallTenant(Appointment appointment);
         void onChatTenant(Appointment appointment);
         void onConfirmAppointment(Appointment appointment, View confirmButton);
+        void onCompleteAppointment(Appointment appointment);
+        void onRentRoomFromAppointment(Appointment appointment);
         void onRejectAppointment(Appointment appointment);
+        void onRequestCancelAppointment(Appointment appointment);
+        void onApproveCancelRequest(Appointment appointment);
+        void onRejectCancelRequest(Appointment appointment);
         void onRoomPreviewClick(Appointment appointment);
     }
 
@@ -43,8 +49,16 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
     protected void bindData(@NonNull ItemLandlordAppointmentBinding binding, Appointment item, int position) {
         Context context = binding.getRoot().getContext();
 
-        // 1. Trạng thái lịch hẹn
+        // 1. Trạng thái lịch hẹn & Thanh quyết định
         String status = item.getStatus() != null ? item.getStatus() : Appointment.STATUS_PENDING;
+        binding.tvCancelReasonBanner.setVisibility(View.GONE);
+        binding.btnRejectAppointment.setVisibility(View.VISIBLE);
+        binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
+        binding.btnRejectAppointment.setEnabled(true);
+        binding.btnConfirmAppointment.setEnabled(true);
+        binding.btnRejectAppointment.setOnClickListener(null);
+        binding.btnConfirmAppointment.setOnClickListener(null);
+
         if (Appointment.STATUS_CONFIRMED.equalsIgnoreCase(status)) {
             binding.layoutStatusBadge.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(context, R.color.status_available_bg)));
@@ -53,7 +67,112 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
             binding.tvStatusBadge.setText(R.string.landlord_apt_status_confirmed);
             binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_available));
 
-            binding.layoutDecisionStrip.setVisibility(View.GONE);
+            // Hiển thị 2 nút: [Hủy lịch / Quá hạn hủy] + [✓ Đã xem phòng]
+            binding.layoutDecisionStrip.setVisibility(View.VISIBLE);
+            binding.btnRejectAppointment.setVisibility(View.VISIBLE);
+            boolean withinWindow = item.isWithinCancellationWindow(System.currentTimeMillis());
+            if (withinWindow) {
+                binding.btnRejectAppointment.setText("Hủy lịch");
+                binding.btnRejectAppointment.setTextColor(ContextCompat.getColor(context, R.color.favorite_red));
+                binding.btnRejectAppointment.setBackgroundTintList(
+                        ColorStateList.valueOf(Color.parseColor("#FFEBEE")));
+            } else {
+                binding.btnRejectAppointment.setText("Quá hạn hủy");
+                binding.btnRejectAppointment.setTextColor(ContextCompat.getColor(context, R.color.text_hint));
+                binding.btnRejectAppointment.setBackgroundTintList(
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.surface_container)));
+            }
+            binding.btnRejectAppointment.setOnClickListener(v -> {
+                if (actionListener != null) actionListener.onRequestCancelAppointment(item);
+            });
+
+            binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
+            binding.btnConfirmAppointment.setText("✓ Đã xem phòng");
+            binding.btnConfirmAppointment.setTextColor(ContextCompat.getColor(context, R.color.white));
+            binding.btnConfirmAppointment.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.status_available)));
+            binding.btnConfirmAppointment.setOnClickListener(v -> {
+                if (actionListener != null) actionListener.onCompleteAppointment(item);
+            });
+
+        } else if (Appointment.STATUS_COMPLETED.equalsIgnoreCase(status)) {
+            binding.layoutStatusBadge.setBackgroundTintList(
+                    ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
+            binding.ivStatusDot.setImageTintList(
+                    ColorStateList.valueOf(Color.parseColor("#1565C0")));
+            binding.tvStatusBadge.setText("Đã xem phòng ✓");
+            binding.tvStatusBadge.setTextColor(Color.parseColor("#1565C0"));
+
+            binding.tvCancelReasonBanner.setVisibility(View.VISIBLE);
+            binding.tvCancelReasonBanner.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E3F2FD")));
+            binding.tvCancelReasonBanner.setTextColor(Color.parseColor("#0D47A1"));
+            binding.tvCancelReasonBanner.setText("✓ Buổi xem phòng đã hoàn thành. Nếu khách đồng ý thuê, bấm bên dưới để chốt hợp đồng ngay.");
+
+            binding.layoutDecisionStrip.setVisibility(View.VISIBLE);
+            binding.btnRejectAppointment.setVisibility(View.GONE);
+            binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
+            binding.btnConfirmAppointment.setText("🔑 Chốt cho khách thuê phòng");
+            binding.btnConfirmAppointment.setTextColor(ContextCompat.getColor(context, R.color.white));
+            binding.btnConfirmAppointment.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
+            binding.btnConfirmAppointment.setOnClickListener(v -> {
+                if (actionListener != null) actionListener.onRentRoomFromAppointment(item);
+            });
+
+        } else if (Appointment.STATUS_CANCEL_REQUESTED.equalsIgnoreCase(status)) {
+            boolean awaitingLandlordConfirm = item.isAwaitingCancelConfirmationFrom(Appointment.ROLE_LANDLORD);
+            String reason = item.getCancelReason();
+
+            binding.layoutStatusBadge.setBackgroundTintList(
+                    ColorStateList.valueOf(Color.parseColor("#FFF3E0")));
+            binding.ivStatusDot.setImageTintList(
+                    ColorStateList.valueOf(Color.parseColor("#E65100")));
+            binding.tvStatusBadge.setTextColor(Color.parseColor("#E65100"));
+
+            binding.tvCancelReasonBanner.setVisibility(View.VISIBLE);
+            binding.tvCancelReasonBanner.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFF3E0")));
+            binding.tvCancelReasonBanner.setTextColor(Color.parseColor("#BF360C"));
+            binding.layoutDecisionStrip.setVisibility(View.VISIBLE);
+
+            if (!awaitingLandlordConfirm) {
+                binding.tvStatusBadge.setText("Chờ khách xác nhận hủy");
+                binding.tvCancelReasonBanner.setText("⏳ Bạn đã gửi yêu cầu hủy lịch.\nLý do: "
+                        + (reason.isEmpty() ? "Không có" : reason));
+
+                binding.btnRejectAppointment.setVisibility(View.GONE);
+                binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
+                binding.btnConfirmAppointment.setText("Rút lại yêu cầu hủy");
+                binding.btnConfirmAppointment.setTextColor(ContextCompat.getColor(context, R.color.white));
+                binding.btnConfirmAppointment.setBackgroundTintList(
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
+                binding.btnConfirmAppointment.setOnClickListener(v -> {
+                    if (actionListener != null) actionListener.onRejectCancelRequest(item);
+                });
+                binding.btnRejectAppointment.setOnClickListener(null);
+            } else {
+                binding.tvStatusBadge.setText("Khách yêu cầu hủy");
+                binding.tvCancelReasonBanner.setText("⚠️ Khách thuê yêu cầu hủy lịch hẹn này.\nLý do: "
+                        + (reason.isEmpty() ? "Không có" : reason));
+
+                binding.btnRejectAppointment.setVisibility(View.VISIBLE);
+                binding.btnRejectAppointment.setText("Giữ lịch");
+                binding.btnRejectAppointment.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+                binding.btnRejectAppointment.setBackgroundTintList(
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.surface_container_high)));
+                binding.btnRejectAppointment.setOnClickListener(v -> {
+                    if (actionListener != null) actionListener.onRejectCancelRequest(item);
+                });
+
+                binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
+                binding.btnConfirmAppointment.setText("Đồng ý hủy lịch");
+                binding.btnConfirmAppointment.setTextColor(ContextCompat.getColor(context, R.color.white));
+                binding.btnConfirmAppointment.setBackgroundTintList(
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.favorite_red)));
+                binding.btnConfirmAppointment.setOnClickListener(v -> {
+                    if (actionListener != null) actionListener.onApproveCancelRequest(item);
+                });
+            }
+
         } else if (Appointment.STATUS_CANCELLED.equalsIgnoreCase(status)) {
             binding.layoutStatusBadge.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(context, R.color.surface_container)));
@@ -62,7 +181,17 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
             binding.tvStatusBadge.setText(R.string.landlord_apt_status_cancelled);
             binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.text_hint));
 
+            String reason = item.getCancelReason();
+            if (!reason.isEmpty()) {
+                binding.tvCancelReasonBanner.setVisibility(View.VISIBLE);
+                binding.tvCancelReasonBanner.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFEBEE")));
+                binding.tvCancelReasonBanner.setTextColor(Color.parseColor("#B71C1C"));
+                binding.tvCancelReasonBanner.setText("Lý do hủy: " + reason);
+            }
+
             binding.layoutDecisionStrip.setVisibility(View.GONE);
+            binding.btnRejectAppointment.setOnClickListener(null);
+            binding.btnConfirmAppointment.setOnClickListener(null);
         } else {
             binding.layoutStatusBadge.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(context, R.color.status_rejected_bg)));
@@ -72,10 +201,26 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
             binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_rejected));
 
             binding.layoutDecisionStrip.setVisibility(View.VISIBLE);
-            binding.btnConfirmAppointment.setEnabled(true);
+            binding.btnRejectAppointment.setVisibility(View.VISIBLE);
+            binding.btnRejectAppointment.setText(R.string.landlord_apt_btn_reject);
+            binding.btnRejectAppointment.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            binding.btnRejectAppointment.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.surface_container_high)));
+
+            binding.btnConfirmAppointment.setVisibility(View.VISIBLE);
             binding.btnConfirmAppointment.setText(R.string.landlord_apt_btn_confirm);
+            binding.btnConfirmAppointment.setTextColor(ContextCompat.getColor(context, R.color.white));
             binding.btnConfirmAppointment.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(context, R.color.primary)));
+
+            binding.btnRejectAppointment.setOnClickListener(v -> {
+                if (actionListener != null) actionListener.onRejectAppointment(item);
+            });
+            binding.btnConfirmAppointment.setOnClickListener(v -> {
+                if (actionListener != null) {
+                    actionListener.onConfirmAppointment(item, binding.btnConfirmAppointment);
+                }
+            });
         }
 
         // Mã lịch hẹn & Thời gian gửi
@@ -190,17 +335,6 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
 
         binding.btnChatTenant.setOnClickListener(v -> {
             if (actionListener != null) actionListener.onChatTenant(item);
-        });
-
-        // 7. Quyết định (Từ chối & Đồng ý)
-        binding.btnRejectAppointment.setOnClickListener(v -> {
-            if (actionListener != null) actionListener.onRejectAppointment(item);
-        });
-
-        binding.btnConfirmAppointment.setOnClickListener(v -> {
-            if (actionListener != null) {
-                actionListener.onConfirmAppointment(item, binding.btnConfirmAppointment);
-            }
         });
     }
 }

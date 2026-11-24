@@ -1,5 +1,8 @@
 package com.project.homefinder.core.data.model;
 
+import com.google.firebase.firestore.Exclude;
+import com.google.firebase.firestore.IgnoreExtraProperties;
+
 import java.io.Serializable;
 import java.text.DecimalFormat;
 
@@ -7,6 +10,7 @@ import java.text.DecimalFormat;
  * Model lưu trữ thông tin hợp đồng và lịch sử người đã thuê phòng (Rental History)
  * Giúp chủ trọ quản lý danh sách khách thuê hiện tại và tra cứu lịch sử các đời khách cũ.
  */
+@IgnoreExtraProperties
 public class RentalRecord implements Serializable {
 
     public static final String STATUS_ACTIVE = "ACTIVE";       // Khách đang ở
@@ -57,12 +61,14 @@ public class RentalRecord implements Serializable {
         this.note = note;
     }
 
+    @Exclude
     public String getFormattedPrice() {
         double inMillions = monthlyPrice / 1_000_000.0;
         DecimalFormat df = new DecimalFormat("#.#");
         return df.format(inMillions) + " tr/tháng";
     }
 
+    @Exclude
     public String getFormattedDeposit() {
         double inMillions = depositAmount / 1_000_000.0;
         DecimalFormat df = new DecimalFormat("#.#");
@@ -115,6 +121,7 @@ public class RentalRecord implements Serializable {
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
 
+    @Exclude
     public boolean isActive() {
         return STATUS_ACTIVE.equalsIgnoreCase(status);
     }

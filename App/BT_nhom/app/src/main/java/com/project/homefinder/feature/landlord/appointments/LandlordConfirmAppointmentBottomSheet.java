@@ -305,26 +305,17 @@ public class LandlordConfirmAppointmentBottomSheet extends BottomSheetDialogFrag
         // Nút Xác nhận đồng ý
         binding.btnConfirmAccept.setOnClickListener(v -> {
             binding.btnConfirmAccept.setEnabled(false);
-            binding.btnConfirmAccept.setText(R.string.landlord_confirm_btn_processing);
-            binding.btnConfirmAccept.setIconResource(R.drawable.ic_refresh);
+            binding.btnConfirmAccept.setText(R.string.landlord_confirm_btn_done);
+            binding.btnConfirmAccept.setIconResource(R.drawable.ic_check_circle);
+            binding.btnConfirmAccept.setBackgroundTintList(
+                    ContextCompat.getColorStateList(requireContext(), R.color.tertiary));
 
-            v.postDelayed(() -> {
-                if (!isAdded() || binding == null) return;
-
-                binding.btnConfirmAccept.setText(R.string.landlord_confirm_btn_done);
-                binding.btnConfirmAccept.setIconResource(R.drawable.ic_check_circle);
-                binding.btnConfirmAccept.setBackgroundTintList(
-                        ContextCompat.getColorStateList(requireContext(), R.color.tertiary));
-
-                v.postDelayed(() -> {
-                    if (!isAdded()) return;
-                    String finalNote = binding != null ? binding.etLandlordNote.getText().toString().trim() : "";
-                    if (listener != null) {
-                        listener.onAppointmentConfirmed(appointment, finalNote);
-                    }
-                    dismissAllowingStateLoss();
-                }, 400);
-            }, 600);
+            String finalNote = binding != null && binding.etLandlordNote.getText() != null
+                    ? binding.etLandlordNote.getText().toString().trim() : "";
+            if (listener != null) {
+                listener.onAppointmentConfirmed(appointment, finalNote);
+            }
+            dismissAllowingStateLoss();
         });
 
         // Nút Từ chối / Đổi giờ hẹn khác

@@ -1,5 +1,7 @@
 package com.project.homefinder.feature.landlord.post;
 
+import android.content.Context;
+
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
@@ -7,7 +9,9 @@ import androidx.lifecycle.ViewModel;
 import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.User;
 import com.project.homefinder.core.data.repository.AuthRepository;
+import com.project.homefinder.core.data.repository.ReportRepository;
 import com.project.homefinder.core.data.repository.RoomRepository;
+import com.project.homefinder.core.util.NotificationHelper;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -17,12 +21,15 @@ import java.util.List;
 import javax.inject.Inject;
 
 import dagger.hilt.android.lifecycle.HiltViewModel;
+import dagger.hilt.android.qualifiers.ApplicationContext;
 
 @HiltViewModel
 public class LandlordPostRoomViewModel extends ViewModel {
 
     private final RoomRepository roomRepository;
     private final AuthRepository authRepository;
+    private final ReportRepository reportRepository;
+    private final Context appContext;
 
     private final MutableLiveData<String> _title = new MutableLiveData<>("");
     public final LiveData<String> title = _title;
@@ -91,10 +98,19 @@ public class LandlordPostRoomViewModel extends ViewModel {
     private final MutableLiveData<String> _errorMessage = new MutableLiveData<>();
     public final LiveData<String> errorMessage = _errorMessage;
 
-    @Inject
     public LandlordPostRoomViewModel(RoomRepository roomRepository, AuthRepository authRepository) {
+        this(roomRepository, authRepository, null, null);
+    }
+
+    @Inject
+    public LandlordPostRoomViewModel(RoomRepository roomRepository,
+                                     AuthRepository authRepository,
+                                     ReportRepository reportRepository,
+                                     @ApplicationContext Context appContext) {
         this.roomRepository = roomRepository;
         this.authRepository = authRepository;
+        this.reportRepository = reportRepository;
+        this.appContext = appContext;
     }
 
     public void updatePrice(double price) {
@@ -252,14 +268,74 @@ public class LandlordPostRoomViewModel extends ViewModel {
                 editRoom.setImages(new ArrayList<>(photoUrls));
             }
 
+            // Nếu phòng đang bị Admin tạm ẩn (HIDDEN) hoặc từ chối (REJECTED),
+            // khi Chủ trọ sửa tin khắc phục vi phạm -> tự động chuyển về PENDING_REVIEW gửi Admin duyệt mở lại
+            final String prevStatus = editRoom.getStatus();
+            final String prevModerationStatus = editRoom.getModerationStatus();
+            final boolean prevListingActive = editRoom.isListingActive();
+            final boolean prevVerified = editRoom.isVerified();
+            final boolean isResubmittingForReview =
+                    "HIDDEN".equalsIgnoreCase(prevModerationStatus)
+                            || "HIDDEN".equalsIgnoreCase(prevStatus)
+                            || "REJECTED".equalsIgnoreCase(prevModerationStatus)
+                            || "REJECTED".equalsIgnoreCase(prevStatus);
+            if (isResubmittingForReview) {
+                editRoom.setStatus("PENDING_REVIEW");
+                editRoom.setModerationStatus("PENDING_REVIEW");
+                editRoom.setListingActive(false);
+                editRoom.setVerified(false);
+            }
+
+            final String notifLandlordName = landlordName != null ? landlordName : "Chủ trọ";
+            final String notifRoomCode = finalCode != null ? finalCode.trim() : "";
+            final String notifTitle = title.trim();
+            final String ownerIdForReports = landlordId != null ? landlordId : "";
+
             roomRepository.updateRoom(editRoom, new RoomRepository.Callback<Void>() {
                 @Override
                 public void onSuccess(Void result) {
-                    _postSuccessEvent.setValue("Đã cập nhật tin đăng phòng thành công!");
+                    // Đánh dấu tự động các báo cáo cảnh cáo / tạm ẩn của phòng này đã được Chủ trọ khắc phục
+                    if (reportRepository != null && editRoom.getId() != null && !ownerIdForReports.isEmpty()) {
+                        reportRepository.markReportsAsFixedByLandlord(editRoom.getId(), ownerIdForReports, new ReportRepository.Callback<Void>() {
+                            @Override
+                            public void onSuccess(Void unused) {}
+
+                            @Override
+                            public void onError(String err) {
+                                android.util.Log.w("LandlordPostRoomVM", "Không thể cập nhật trạng thái báo cáo sau khi sửa tin: " + err);
+                            }
+                        });
+                    }
+                    if (isResubmittingForReview) {
+                        if (appContext != null) {
+                            String adminTitle = notifRoomCode.isEmpty()
+                                    ? "📝 Yêu cầu duyệt mở lại bài đăng"
+                                    : "📝 Yêu cầu duyệt mở lại bài đăng (" + notifRoomCode + ")";
+                            NotificationHelper.sendRealtimeNotification(
+                                    appContext,
+                                    "ADMIN",
+                                    null,
+                                    adminTitle,
+                                    notifLandlordName + " vừa chỉnh sửa lại tin '" + notifTitle
+                                            + "' sau khi bị tạm ẩn/từ chối và gửi yêu cầu duyệt hiển thị lại.",
+                                    "room"
+                            );
+                        }
+                        _postSuccessEvent.setValue("Đã cập nhật thông tin và gửi yêu cầu Admin duyệt mở lại bài đăng!");
+                    } else {
+                        _postSuccessEvent.setValue("Đã cập nhật tin đăng phòng thành công!");
+                    }
                 }
 
                 @Override
                 public void onError(String error) {
+                    // Khôi phục trạng thái cũ trên editRoom nếu ghi Firestore thất bại để lần bấm thử lại vẫn nhận diện đúng
+                    if (isResubmittingForReview) {
+                        editRoom.setStatus(prevStatus);
+                        editRoom.setModerationStatus(prevModerationStatus);
+                        editRoom.setListingActive(prevListingActive);
+                        editRoom.setVerified(prevVerified);
+                    }
                     _errorMessage.setValue("Lỗi cập nhật phòng lên Firebase: " + error);
                 }
             });

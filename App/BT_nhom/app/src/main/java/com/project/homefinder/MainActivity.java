@@ -129,6 +129,10 @@ public class MainActivity extends BaseActivity<ActivityMainBinding> {
         if (networkMonitor != null) {
             networkMonitor.startMonitoring();
         }
+        String uid = getSharedPreferences("renthub_prefs", MODE_PRIVATE).getString("user_id", "");
+        if (uid != null && !uid.trim().isEmpty()) {
+            NotificationHelper.startRealtimeListener(this);
+        }
     }
 
     @Override

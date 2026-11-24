@@ -136,7 +136,7 @@
     var map = L.map('map', {
       center: HUBT_COORDS,
       zoom: 16,
-      minZoom: 12,
+      minZoom: 5,
       maxZoom: 19,
       zoomControl: false,
       attributionControl: false,
@@ -155,7 +155,20 @@
     var isSatellite = false;
     var isProgrammaticMove = false;
     var reverseGeocodeReqId = 0;
+    var forwardGeocodeReqId = 0;
+    var suggestGeocodeReqId = 0;
     var isNearbyRoomsMode = false;
+
+    function normalizeVi(str) {
+      if (!str) return '';
+      return String(str)
+        .toLowerCase()
+        .replace(/đ/g, 'd')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
 
     // Danh sách marker phòng trọ (dùng khi isNearbyRoomsMode = true)
     var roomMarkersData = [];
@@ -203,27 +216,50 @@
       { keys: ["tam trinh"], lat: 20.9910, lng: 105.8650, zoom: 16, name: "Phố Tam Trinh", subtitle: "Phường Mai Động, Q. Hoàng Mai", keyword: "hoàng mai" },
       { keys: ["lạc trung", "tuổi trẻ"], lat: 21.0035, lng: 105.8610, zoom: 16, name: "Phố Lạc Trung", subtitle: "Phường Thanh Lương, Q. Hai Bà Trưng", keyword: "lạc trung" },
       { keys: ["kim ngưu"], lat: 20.9995, lng: 105.8580, zoom: 16, name: "Phố Kim Ngưu", subtitle: "Phường Thanh Lương, Q. Hai Bà Trưng", keyword: "kim ngưu" },
-      { keys: ["lĩnh nam", "vĩnh hưng"], lat: 20.9875, lng: 105.8740, zoom: 16, name: "Phố Lĩnh Nam", subtitle: "Phường Vĩnh Hưng, Q. Hoàng Mai", keyword: "lĩnh nam" },
       { keys: ["bạch mai", "thanh nhàn"], lat: 21.0030, lng: 105.8505, zoom: 16, name: "Khu vực Bạch Mai - Thanh Nhàn", subtitle: "Quận Hai Bà Trưng, Hà Nội", keyword: "hai bà trưng" },
       { keys: ["trường chinh", "ngã tư sở"], lat: 21.0010, lng: 105.8250, zoom: 16, name: "Khu vực Ngã Tư Sở - Trường Chinh", subtitle: "Quận Đống Đa, Hà Nội", keyword: "đống đa" },
       { keys: ["xã đàn", "phạm ngọc thạch"], lat: 21.0125, lng: 105.8335, zoom: 16, name: "Khu vực Xã Đàn - Phạm Ngọc Thạch", subtitle: "Quận Đống Đa, Hà Nội", keyword: "đống đa" },
       { keys: ["đường láng", "láng hạ"], lat: 21.0160, lng: 105.8110, zoom: 16, name: "Khu vực Đường Láng - Láng Hạ", subtitle: "Quận Đống Đa, Hà Nội", keyword: "đống đa" },
-      { keys: ["trung kính", "yên hòa", "trần duy hưng"], lat: 21.0155, lng: 105.7955, zoom: 16, name: "Khu vực Trung Kính - Yên Hòa", subtitle: "Quận Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
-      { keys: ["duy tân", "tôn thất thuyết"], lat: 21.0310, lng: 105.7830, zoom: 16, name: "Khu vực Duy Tân - Cầu Giấy", subtitle: "Phường Dịch Vọng Hậu, Q. Cầu Giấy", keyword: "cầu giấy" },
-      { keys: ["mỹ đình"], lat: 21.0280, lng: 105.7680, zoom: 15, name: "Khu vực Mỹ Đình", subtitle: "Quận Nam Từ Liêm, Hà Nội", keyword: "nam từ liêm" },
-      { keys: ["cầu giấy"], lat: 21.0333, lng: 105.7940, zoom: 15, name: "Quận Cầu Giấy", subtitle: "Khu vực trung tâm Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
-      { keys: ["đống đa"], lat: 21.0180, lng: 105.8280, zoom: 15, name: "Quận Đống Đa", subtitle: "Khu vực trung tâm Đống Đa, Hà Nội", keyword: "đống đa" },
-      { keys: ["thanh xuân"], lat: 20.9930, lng: 105.8080, zoom: 15, name: "Quận Thanh Xuân", subtitle: "Khu vực trung tâm Thanh Xuân, Hà Nội", keyword: "thanh xuân" },
-      { keys: ["hai bà trưng"], lat: 21.0060, lng: 105.8550, zoom: 15, name: "Quận Hai Bà Trưng", subtitle: "Khu vực trung tâm Hai Bà Trưng, Hà Nội", keyword: "hai bà trưng" },
-      { keys: ["hoàng mai"], lat: 20.9750, lng: 105.8450, zoom: 15, name: "Quận Hoàng Mai", subtitle: "Khu vực Hoàng Mai, Hà Nội", keyword: "hoàng mai" },
-      { keys: ["ba đình"], lat: 21.0340, lng: 105.8250, zoom: 15, name: "Quận Ba Đình", subtitle: "Khu vực trung tâm Ba Đình, Hà Nội", keyword: "ba đình" },
-      { keys: ["hà đông"], lat: 20.9720, lng: 105.7780, zoom: 15, name: "Quận Hà Đông", subtitle: "Khu vực Hà Đông, Hà Nội", keyword: "hà đông" }
+      { keys: ["học viện báo chí", "báo chí", "ajc", "36 xuân thủy"], lat: 21.0369, lng: 105.7885, zoom: 16, name: "Học viện Báo chí & Tuyên truyền (AJC)", subtitle: "36 Xuân Thủy, Dịch Vọng Hậu, Q. Cầu Giấy", keyword: "cầu giấy" },
+      { keys: ["trần thái tông", "dịch vọng"], lat: 21.0320, lng: 105.7887, zoom: 16, name: "Phố Trần Thái Tông", subtitle: "Phường Dịch Vọng, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["duy tân", "tôn thất thuyết", "dịch vọng hậu"], lat: 21.0310, lng: 105.7830, zoom: 16, name: "Khu vực Duy Tân - Dịch Vọng Hậu", subtitle: "Phường Dịch Vọng Hậu, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["trung kính", "yên hòa", "vũ phạm hàm", "hạ yên quyết"], lat: 21.0185, lng: 105.7928, zoom: 16, name: "Khu vực Trung Kính - Yên Hòa", subtitle: "Phường Yên Hòa, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["trần duy hưng", "trung hòa", "big c thăng long"], lat: 21.0085, lng: 105.7945, zoom: 16, name: "Đường Trần Duy Hưng - Trung Hòa", subtitle: "Phường Trung Hòa, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["hoàng quốc việt", "nghĩa đô", "điện lực", "kỹ thuật quân sự"], lat: 21.0468, lng: 105.7923, zoom: 16, name: "Đường Hoàng Quốc Việt", subtitle: "Nghĩa Đô / Nghĩa Tân, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["nguyễn phong sắc", "tô hiệu", "nghĩa tân"], lat: 21.0402, lng: 105.7897, zoom: 16, name: "Phố Nguyễn Phong Sắc - Nghĩa Tân", subtitle: "Phường Nghĩa Tân / Dịch Vọng, Q. Cầu Giấy", keyword: "cầu giấy" },
+      { keys: ["quan hoa", "nguyễn khang", "dương quảng hàm", "hoa bằng"], lat: 21.0308, lng: 105.8005, zoom: 16, name: "Khu vực Quan Hoa - Nguyễn Khang", subtitle: "Phường Quan Hoa, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["trần quốc hoàn", "phạm văn đồng"], lat: 21.0414, lng: 105.7852, zoom: 16, name: "Phố Trần Quốc Hoàn", subtitle: "Phường Dịch Vọng Hậu, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["mai dịch", "sân khấu điện ảnh", "doãn kế thiện"], lat: 21.0381, lng: 105.7765, zoom: 16, name: "Khu vực Mai Dịch - Hồ Tùng Mậu", subtitle: "Phường Mai Dịch, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["công viên cầu giấy", "chùa hà"], lat: 21.0285, lng: 105.7905, zoom: 16, name: "Công viên Cầu Giấy - Chùa Hà", subtitle: "Phường Dịch Vọng, Q. Cầu Giấy, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["keangnam", "phạm hùng", "mễ trì"], lat: 21.0170, lng: 105.7840, zoom: 16, name: "Khu vực Keangnam - Phạm Hùng", subtitle: "Giáp Q. Cầu Giấy / Nam Từ Liêm, Hà Nội", keyword: "cầu giấy" },
+      { keys: ["mỹ đình", "lê đức thọ"], lat: 21.0280, lng: 105.7680, zoom: 15, name: "Khu vực Mỹ Đình", subtitle: "Quận Nam Từ Liêm, Hà Nội", keyword: "nam từ liêm" },
+      { keys: ["cầu giấy"], lat: 21.0333, lng: 105.7940, zoom: 15, name: "Quận Cầu Giấy", subtitle: "Khu vực trung tâm Cầu Giấy, Hà Nội", keyword: "cầu giấy", isDistrict: true },
+      { keys: ["đống đa"], lat: 21.0180, lng: 105.8280, zoom: 15, name: "Quận Đống Đa", subtitle: "Khu vực trung tâm Đống Đa, Hà Nội", keyword: "đống đa", isDistrict: true },
+      { keys: ["thanh xuân"], lat: 20.9930, lng: 105.8080, zoom: 15, name: "Quận Thanh Xuân", subtitle: "Khu vực trung tâm Thanh Xuân, Hà Nội", keyword: "thanh xuân", isDistrict: true },
+      { keys: ["hai bà trưng"], lat: 21.0060, lng: 105.8550, zoom: 15, name: "Quận Hai Bà Trưng", subtitle: "Khu vực trung tâm Hai Bà Trưng, Hà Nội", keyword: "hai bà trưng", isDistrict: true },
+      { keys: ["hoàng mai"], lat: 20.9750, lng: 105.8450, zoom: 15, name: "Quận Hoàng Mai", subtitle: "Khu vực Hoàng Mai, Hà Nội", keyword: "hoàng mai", isDistrict: true },
+      { keys: ["ba đình"], lat: 21.0340, lng: 105.8250, zoom: 15, name: "Quận Ba Đình", subtitle: "Khu vực trung tâm Ba Đình, Hà Nội", keyword: "ba đình", isDistrict: true },
+      { keys: ["tây hồ"], lat: 21.0680, lng: 105.8180, zoom: 15, name: "Quận Tây Hồ", subtitle: "Khu vực Hồ Tây, Hà Nội", keyword: "tây hồ", isDistrict: true },
+      { keys: ["hoàn kiếm"], lat: 21.0285, lng: 105.8542, zoom: 15, name: "Quận Hoàn Kiếm", subtitle: "Trung tâm Hoàn Kiếm, Hà Nội", keyword: "hoàn kiếm", isDistrict: true },
+      { keys: ["long biên"], lat: 21.0365, lng: 105.8930, zoom: 15, name: "Quận Long Biên", subtitle: "Khu vực Long Biên, Hà Nội", keyword: "long biên", isDistrict: true },
+      { keys: ["nam từ liêm"], lat: 21.0170, lng: 105.7640, zoom: 15, name: "Quận Nam Từ Liêm", subtitle: "Khu vực Nam Từ Liêm, Hà Nội", keyword: "nam từ liêm", isDistrict: true },
+      { keys: ["bắc từ liêm"], lat: 21.0640, lng: 105.7630, zoom: 15, name: "Quận Bắc Từ Liêm", subtitle: "Khu vực Bắc Từ Liêm, Hà Nội", keyword: "bắc từ liêm", isDistrict: true },
+      { keys: ["hà đông"], lat: 20.9720, lng: 105.7780, zoom: 15, name: "Quận Hà Đông", subtitle: "Khu vực Hà Đông, Hà Nội", keyword: "hà đông", isDistrict: true }
     ];
 
     var searchMarker = null;
 
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function createPinIcon(labelText) {
-      var safeLabel = labelText || 'Vị trí đã chọn';
+      var safeLabel = escapeHtml(labelText || 'Vị trí đã chọn');
       return L.divIcon({
         className: 'custom-selected-pin',
         html: '<div class="selected-location-wrapper">' +
@@ -242,7 +278,7 @@
       return L.divIcon({
         className: 'custom-room-price-pin',
         html: '<div class="room-pin-container">' +
-                '<div class="room-price-pin' + activeClass + '">' + prefix + priceText + '</div>' +
+                '<div class="room-price-pin' + activeClass + '">' + prefix + escapeHtml(priceText) + '</div>' +
                 '<div class="room-pin-arrow"></div>' +
               '</div>',
         iconSize: [110, 42],
@@ -354,6 +390,13 @@
       }
 
       var approxMeters = Math.sqrt(minDistSq) * 111000;
+      if (approxMeters > 3500) {
+        return {
+          name: "Vị trí trên bản đồ",
+          subtitle: "Hà Nội / Việt Nam",
+          keyword: ""
+        };
+      }
       var resolvedName = bestItem.name;
       if (approxMeters > 450 && resolvedName.indexOf("Khu vực") === -1 && resolvedName.indexOf("Quận") === -1) {
         resolvedName = "Gần " + bestItem.name;
@@ -368,6 +411,7 @@
 
     // Xử lý khi người dùng chạm hoặc kéo bản đồ tới tọa độ mới (Chế độ Chọn vị trí)
     function handleUserPickedCoordinates(lat, lng, shouldPan) {
+      ++forwardGeocodeReqId;
       var localArea = findNearestLocalArea(lat, lng);
       placeOrUpdateMarker(lat, lng, localArea.name);
 
@@ -383,16 +427,20 @@
 
       var reqId = ++reverseGeocodeReqId;
       fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng + '&zoom=18&addressdetails=1&accept-language=vi')
-        .then(function(res) { return res.json(); })
+        .then(function(res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
         .then(function(data) {
           if (reqId !== reverseGeocodeReqId || !data || !data.address) return;
           var addr = data.address;
           var road = addr.road || addr.pedestrian || addr.residential || addr.quarter || addr.neighbourhood || '';
           var suburb = addr.suburb || addr.quarter || addr.village || '';
           var district = addr.city_district || addr.district || addr.county || addr.town || '';
+          var city = addr.city || addr.state || 'Việt Nam';
 
-          if (road || suburb) {
-            var cleanTitle = road ? road : suburb;
+          if (road || suburb || district) {
+            var cleanTitle = road ? road : (suburb || district);
             if (district && cleanTitle.toLowerCase().indexOf(district.toLowerCase()) === -1) {
               cleanTitle = cleanTitle + ', ' + district.replace('Quận ', 'Q. ');
             }
@@ -400,12 +448,13 @@
             var subParts = [];
             if (suburb && suburb !== road) subParts.push(suburb);
             if (district) subParts.push(district);
-            subParts.push('Hà Nội');
+            if (city && subParts.join(', ').indexOf(city) === -1) subParts.push(city);
             var cleanSubtitle = subParts.join(', ');
+            var resolvedKeyword = normalizeVi(district || suburb || cleanTitle).replace(/^quan\s+/, '').replace(/^huyen\s+/, '').trim() || localArea.keyword;
 
             placeOrUpdateMarker(lat, lng, cleanTitle);
             if (window.AndroidBridge && window.AndroidBridge.onMapLocationChanged) {
-              window.AndroidBridge.onMapLocationChanged(cleanTitle, cleanSubtitle, localArea.keyword, lat, lng);
+              window.AndroidBridge.onMapLocationChanged(cleanTitle, cleanSubtitle, resolvedKeyword, lat, lng);
             }
           }
         })
@@ -435,23 +484,226 @@
       }
     });
 
-    function searchAndFocus(query) {
-      if (!query || query.trim() === '') return;
-      var q = query.trim().toLowerCase();
+    function formatPhotonFeature(f) {
+      if (!f || !f.geometry || !Array.isArray(f.geometry.coordinates)) return null;
+      var lng = parseFloat(f.geometry.coordinates[0]);
+      var lat = parseFloat(f.geometry.coordinates[1]);
+      if (isNaN(lat) || isNaN(lng)) return null;
+      var p = f.properties || {};
+      // Lọc kết quả trong phạm vi Việt Nam (kinh độ 102..110, vĩ độ 8..24)
+      if (lat < 8 || lat > 24 || lng < 102 || lng > 110) return null;
+      var primary = p.name || p.street || p.district || p.city || '';
+      if (!primary) return null;
+      var district = p.district || p.county || '';
+      var city = p.city || p.state || 'Việt Nam';
+      var subParts = [];
+      if (p.street && p.street !== primary) subParts.push(p.street);
+      if (district && district !== primary) subParts.push(district);
+      if (city && subParts.join(', ').indexOf(city) === -1) subParts.push(city);
+      var subtitle = subParts.length > 0 ? subParts.join(', ') : city;
+      var keyword = normalizeVi(district || primary).replace(/^quan\s+/, '').replace(/^huyen\s+/, '').trim();
+      return {
+        name: primary,
+        subtitle: subtitle,
+        district: district || city,
+        keyword: keyword,
+        lat: lat,
+        lng: lng
+      };
+    }
+
+    function formatNominatimResult(r) {
+      var lat = parseFloat(r.lat);
+      var lng = parseFloat(r.lon);
+      if (isNaN(lat) || isNaN(lng)) return null;
+      var addr = r.address || {};
+      var primary = r.name || addr.amenity || addr.building || addr.road || addr.suburb || addr.quarter || addr.city_district || '';
+      if (!primary && r.display_name) {
+        primary = r.display_name.split(',')[0].trim();
+      }
+      var district = addr.city_district || addr.district || addr.county || addr.town || '';
+      var suburb = addr.suburb || addr.quarter || addr.village || '';
+      var city = addr.city || addr.state || 'Việt Nam';
+      var subParts = [];
+      if (addr.road && addr.road !== primary) subParts.push(addr.road);
+      if (suburb && suburb !== primary) subParts.push(suburb);
+      if (district && district !== primary) subParts.push(district);
+      if (city && subParts.join(', ').indexOf(city) === -1) subParts.push(city);
+      var subtitle = subParts.length > 0 ? subParts.join(', ') : (r.display_name || city);
+      var keyword = normalizeVi(district || suburb || primary).replace(/^quan\s+/, '').replace(/^huyen\s+/, '').trim();
+      return {
+        name: primary || 'Vị trí tìm thấy',
+        subtitle: subtitle,
+        district: district || city,
+        keyword: keyword,
+        lat: lat,
+        lng: lng
+      };
+    }
+
+    // Tìm gợi ý tự động qua Photon (OSM Autocomplete API, ưu tiên tọa độ Hà Nội, không vi phạm chính sách rate-limit Nominatim)
+    function queryPhoton(rawQuery, limit) {
+      var clean = (rawQuery || '').trim();
+      var url = 'https://photon.komoot.io/api/?lat=21.0285&lon=105.8542&limit=' + (limit || 6) + '&q=' + encodeURIComponent(clean);
+      return fetch(url)
+        .then(function(res) {
+          if (!res.ok) throw new Error('Photon HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(data) {
+          var features = (data && Array.isArray(data.features)) ? data.features : [];
+          var mapped = [];
+          for (var i = 0; i < features.length; i++) {
+            var item = formatPhotonFeature(features[i]);
+            if (item) mapped.push(item);
+          }
+          return mapped;
+        });
+    }
+
+    function queryNominatim(rawQuery, limit) {
+      var clean = (rawQuery || '').trim();
+      var hasHanoi = normalizeVi(clean).indexOf('ha noi') !== -1 || normalizeVi(clean).indexOf('hanoi') !== -1;
+      var hanoiQuery = hasHanoi ? clean : (clean + ', Hà Nội');
+      var baseUrl = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=vn&accept-language=vi&viewbox=105.60,21.25,106.05,20.80&bounded=0&limit=' + (limit || 5) + '&q=';
+
+      return fetch(baseUrl + encodeURIComponent(hanoiQuery))
+        .then(function(res) {
+          if (!res.ok) throw new Error('Nominatim HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(list) {
+          var arr = Array.isArray(list) ? list : [];
+          var mapped = [];
+          for (var i = 0; i < arr.length; i++) {
+            var item = formatNominatimResult(arr[i]);
+            if (item) mapped.push(item);
+          }
+          if (mapped.length > 0 || hasHanoi) return mapped;
+          return fetch(baseUrl + encodeURIComponent(clean))
+            .then(function(r2) {
+              if (!r2.ok) throw new Error('Nominatim HTTP ' + r2.status);
+              return r2.json();
+            })
+            .then(function(list2) {
+              var out = [];
+              if (Array.isArray(list2)) {
+                for (var j = 0; j < list2.length; j++) {
+                  var item2 = formatNominatimResult(list2[j]);
+                  if (item2) out.push(item2);
+                }
+              }
+              return out;
+            });
+        });
+    }
+
+    function searchSuggestionsOnline(query) {
+      if (!query || query.trim().length < 2) return;
+      var reqId = ++suggestGeocodeReqId;
+      queryPhoton(query, 6)
+        .then(function(mapped) {
+          if (reqId !== suggestGeocodeReqId) return;
+          if (window.AndroidBridge && window.AndroidBridge.onOnlineSuggestions) {
+            window.AndroidBridge.onOnlineSuggestions(JSON.stringify({ query: query, items: mapped }));
+          }
+        })
+        .catch(function() {});
+    }
+
+    function isDistrictOnlyQuery(q, normKey) {
+      var stripped = q
+        .replace(/\b(quan|q|huyen|h|khu vuc|kv|ha noi|hanoi|vn|viet nam)\b/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return stripped === normKey;
+    }
+
+    function findBestLocalMatch(query) {
+      var q = normalizeVi(query);
+      if (q.length < 2) return null;
+      var bestItem = null;
+      var bestScore = -1;
 
       for (var i = 0; i < locationDictionary.length; i++) {
         var item = locationDictionary[i];
+        var normName = normalizeVi(item.name);
+        if (normName === q) return item;
+
         for (var j = 0; j < item.keys.length; j++) {
-          if (q.indexOf(item.keys[j]) !== -1 || item.keys[j].indexOf(q) !== -1) {
-            focusCoordinates(item.lat, item.lng, item.zoom, item.name, item.subtitle, item.keyword);
-            return;
+          var normKey = normalizeVi(item.keys[j]);
+          if (!normKey) continue;
+
+          if (item.isDistrict) {
+            // Chỉ khớp mục Quận tổng quát nếu người dùng thực sự gõ tên quận (vd "Cầu Giấy", "Quận Cầu Giấy"),
+            // KHÔNG chặn địa chỉ phố cụ thể như "Nguyễn Khánh Toàn, Cầu Giấy"
+            if (isDistrictOnlyQuery(q, normKey)) {
+              return item;
+            }
+            continue;
+          }
+
+          if (normKey === q) {
+            return item;
+          }
+
+          // Từ viết tắt <= 3 ký tự (vd "ba", "hau", "vnu", "ajc") chỉ khớp chính xác toàn chuỗi (ở trên),
+          // tránh nuốt từ tiếng Việt trong địa chỉ dài như "Kim Mã, Ba Đình" ("ba") hay "Dịch Vọng Hậu" ("hau")
+          if (normKey.length <= 3) {
+            continue;
+          }
+
+          if (q.indexOf(normKey) !== -1 && normKey.length > bestScore) {
+            bestScore = normKey.length;
+            bestItem = item;
           }
         }
       }
+      return bestItem;
+    }
+
+    function searchAndFocus(query) {
+      if (!query || query.trim() === '') return;
+      var localMatch = findBestLocalMatch(query);
+      if (localMatch) {
+        ++forwardGeocodeReqId;
+        focusCoordinates(localMatch.lat, localMatch.lng, localMatch.zoom, localMatch.name, localMatch.subtitle, localMatch.keyword);
+        return;
+      }
+
+      // Không có trong từ điển cục bộ -> tìm kiếm trực tuyến toàn Hà Nội / Việt Nam (Photon -> dự phòng Nominatim)
+      var reqId = ++forwardGeocodeReqId;
+      queryPhoton(query, 5)
+        .then(function(items) {
+          if (items && items.length > 0) return items;
+          return queryNominatim(query, 5);
+        })
+        .catch(function() {
+          return queryNominatim(query, 5);
+        })
+        .then(function(items) {
+          if (reqId !== forwardGeocodeReqId) return;
+          if (Array.isArray(items) && items.length > 0) {
+            var top = items[0];
+            focusCoordinates(top.lat, top.lng, 16, top.name, top.subtitle, top.keyword);
+            return;
+          }
+          if (window.AndroidBridge && window.AndroidBridge.onSearchNotFound) {
+            window.AndroidBridge.onSearchNotFound(query);
+          }
+        })
+        .catch(function() {
+          if (reqId === forwardGeocodeReqId && window.AndroidBridge && window.AndroidBridge.onSearchNotFound) {
+            window.AndroidBridge.onSearchNotFound(query);
+          }
+        });
     }
 
     function focusCoordinates(lat, lng, zoom, name, subtitle, keyword) {
       if (!lat || !lng) return;
+      ++forwardGeocodeReqId;
+      ++reverseGeocodeReqId;
       var targetZoom = zoom || (isNearbyRoomsMode ? 15 : 16);
       var resolved = (!name || name.indexOf('Điểm đã chọn') !== -1)
         ? findNearestLocalArea(lat, lng)

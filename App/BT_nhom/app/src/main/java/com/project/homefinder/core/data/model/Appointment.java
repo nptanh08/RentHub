@@ -1,15 +1,36 @@
 package com.project.homefinder.core.data.model;
 
+import com.google.firebase.firestore.Exclude;
+import com.google.firebase.firestore.IgnoreExtraProperties;
+
 import java.io.Serializable;
+import java.util.Calendar;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Model đại diện cho một lịch hẹn xem phòng trọ giữa Khách thuê và Chủ nhà.
  */
+@IgnoreExtraProperties
 public class Appointment implements Serializable {
 
-    public static final String STATUS_PENDING = "pending";     // Chờ chủ nhà xác nhận
-    public static final String STATUS_CONFIRMED = "confirmed"; // Đã xác nhận / Đã đồng ý
-    public static final String STATUS_CANCELLED = "cancelled"; // Đã hủy
+    public static final String STATUS_PENDING = "pending";                   // Chờ chủ nhà xác nhận
+    public static final String STATUS_CONFIRMED = "confirmed";               // Đã xác nhận / Đã đồng ý
+    public static final String STATUS_CANCEL_REQUESTED = "cancel_requested"; // Chờ bên kia xác nhận hủy
+    public static final String STATUS_COMPLETED = "completed";               // Đã hoàn thành xem phòng
+    public static final String STATUS_CANCELLED = "cancelled";               // Đã hủy
+
+    public static final String ROLE_TENANT = "TENANT";
+    public static final String ROLE_LANDLORD = "LANDLORD";
+    public static final String ROLE_SYSTEM = "SYSTEM";
+
+    /** Thời hạn tối thiểu trước giờ hẹn để được phép yêu cầu hủy lịch đã xác nhận (2 giờ). */
+    public static final long CANCEL_DEADLINE_MILLIS = 2L * 60L * 60L * 1000L;
+    public static final int CANCEL_DEADLINE_HOURS = 2;
+    public static final int MIN_CANCEL_REASON_LENGTH = 5;
+
+    private static final Pattern DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})/(\\d{4})");
+    private static final Pattern TIME_PATTERN = Pattern.compile("(\\d{1,2}):(\\d{2})");
 
     private String id;
     private String bookingCode; // Ví dụ: #LH-8824
@@ -36,8 +57,16 @@ public class Appointment implements Serializable {
     private String countdownBadge; // Ví dụ: Còn 2 ngày, Đã chốt giờ, Cuối tuần
 
     private String note;
-    private String status; // pending, confirmed, cancelled
+    private String status; // pending, confirmed, cancel_requested, completed, cancelled
     private long createdAt;
+
+    // Thời gian lịch hẹn dạng epoch millis & thông tin hoàn thành / hủy lịch có xác nhận 2 bên
+    private long appointmentTimestamp;
+    private String cancelReason;
+    private String cancelRequestedBy; // TENANT, LANDLORD, SYSTEM
+    private long cancelRequestedAt;
+    private long cancelledAt;
+    private long completedAt;
 
     // Các trường mở rộng cho giao diện Chủ trọ xem lịch hẹn
     private String tenantSchool; // Ví dụ: SV ĐH Kinh doanh & Công nghệ (HUBT - K28)
@@ -341,5 +370,144 @@ public class Appointment implements Serializable {
 
     public void setRelativeTimeText(String relativeTimeText) {
         this.relativeTimeText = relativeTimeText;
+    }
+
+    public long getAppointmentTimestamp() {
+        return appointmentTimestamp;
+    }
+
+    public void setAppointmentTimestamp(long appointmentTimestamp) {
+        this.appointmentTimestamp = appointmentTimestamp;
+    }
+
+    public String getCancelReason() {
+        return cancelReason != null ? cancelReason : "";
+    }
+
+    public void setCancelReason(String cancelReason) {
+        this.cancelReason = cancelReason;
+    }
+
+    public String getCancelRequestedBy() {
+        return cancelRequestedBy != null ? cancelRequestedBy : "";
+    }
+
+    public void setCancelRequestedBy(String cancelRequestedBy) {
+        this.cancelRequestedBy = cancelRequestedBy;
+    }
+
+    public long getCancelRequestedAt() {
+        return cancelRequestedAt;
+    }
+
+    public void setCancelRequestedAt(long cancelRequestedAt) {
+        this.cancelRequestedAt = cancelRequestedAt;
+    }
+
+    public long getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public void setCancelledAt(long cancelledAt) {
+        this.cancelledAt = cancelledAt;
+    }
+
+    public long getCompletedAt() {
+        return completedAt;
+    }
+
+    public void setCompletedAt(long completedAt) {
+        this.completedAt = completedAt;
+    }
+
+    /**
+     * Tính epoch millis chính xác của thời điểm xem phòng.
+     * Ưu tiên trường {@code appointmentTimestamp}; nếu dữ liệu cũ chưa có thì parse từ
+     * {@code appointmentDate}/{@code appointmentTime} hoặc {@code dateTimeFormatted}.
+     */
+    @Exclude
+    public long resolveAppointmentTimestampMillis() {
+        if (appointmentTimestamp > 0) {
+            return appointmentTimestamp;
+        }
+        String dateSource = (appointmentDate != null && !appointmentDate.trim().isEmpty())
+                ? appointmentDate : dateTimeFormatted;
+        String timeSource = (appointmentTime != null && !appointmentTime.trim().isEmpty())
+                ? appointmentTime : dateTimeFormatted;
+        if (dateSource == null || timeSource == null) return 0L;
+
+        Matcher dateMatcher = DATE_PATTERN.matcher(dateSource);
+        Matcher timeMatcher = TIME_PATTERN.matcher(timeSource);
+        if (!dateMatcher.find() || !timeMatcher.find()) return 0L;
+
+        try {
+            int day = Integer.parseInt(dateMatcher.group(1));
+            int month = Integer.parseInt(dateMatcher.group(2));
+            int year = Integer.parseInt(dateMatcher.group(3));
+            int hour = Integer.parseInt(timeMatcher.group(1));
+            int minute = Integer.parseInt(timeMatcher.group(2));
+
+            if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+                return 0L;
+            }
+            Calendar cal = Calendar.getInstance();
+            cal.setLenient(false);
+            cal.set(year, month - 1, day, hour, minute, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTimeInMillis();
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Kiểm tra lịch hẹn có còn nằm trong thời gian cho phép yêu cầu hủy hay không
+     * (phải còn tối thiểu {@link #CANCEL_DEADLINE_HOURS} giờ trước giờ hẹn).
+     */
+    @Exclude
+    public boolean isWithinCancellationWindow(long nowMillis) {
+        long aptMillis = resolveAppointmentTimestampMillis();
+        if (aptMillis <= 0L) return false;
+        return (aptMillis - nowMillis) >= CANCEL_DEADLINE_MILLIS;
+    }
+
+    @Exclude
+    public boolean isPastAppointment(long nowMillis) {
+        long aptMillis = resolveAppointmentTimestampMillis();
+        return aptMillis > 0L && nowMillis >= aptMillis;
+    }
+
+    @Exclude
+    public String getCancellationWindowViolationMessage(long nowMillis) {
+        long aptMillis = resolveAppointmentTimestampMillis();
+        if (aptMillis <= 0L) {
+            return "Không xác định được thời gian lịch hẹn để hủy. Vui lòng liên hệ trực tiếp qua điện thoại.";
+        }
+        if (nowMillis >= aptMillis) {
+            return "Lịch hẹn đã qua giờ xem phòng nên không thể hủy.";
+        }
+        long remainingMinutes = Math.max(0L, (aptMillis - nowMillis) / 60000L);
+        return "Chỉ được yêu cầu hủy lịch trước giờ hẹn tối thiểu " + CANCEL_DEADLINE_HOURS
+                + " giờ (hiện chỉ còn khoảng " + remainingMinutes
+                + " phút). Vui lòng gọi điện trực tiếp để trao đổi với bên còn lại.";
+    }
+
+    @Exclude
+    public boolean isCancelRequestedBy(String role) {
+        return STATUS_CANCEL_REQUESTED.equalsIgnoreCase(status)
+                && role != null
+                && role.equalsIgnoreCase(cancelRequestedBy);
+    }
+
+    @Exclude
+    public boolean isAwaitingCancelConfirmationFrom(String viewerRole) {
+        if (!STATUS_CANCEL_REQUESTED.equalsIgnoreCase(status) || viewerRole == null) return false;
+        if (ROLE_TENANT.equalsIgnoreCase(viewerRole)) {
+            return ROLE_LANDLORD.equalsIgnoreCase(cancelRequestedBy);
+        }
+        if (ROLE_LANDLORD.equalsIgnoreCase(viewerRole)) {
+            return ROLE_TENANT.equalsIgnoreCase(cancelRequestedBy);
+        }
+        return false;
     }
 }

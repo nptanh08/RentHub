@@ -77,6 +77,28 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
+                        <!-- Report Listing Button (Chỉ hiển thị cho Khách thuê) -->
+                        <FrameLayout
+                            android:id="@+id/btnReportRoom"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="10dp"
+                            android:background="@drawable/bg_circle_icon"
+                            android:backgroundTint="@color/surface_container_lowest"
+                            android:clickable="true"
+                            android:elevation="6dp"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Báo cáo tin vi phạm"
+                                android:src="@drawable/ic_report_flag"
+                                app:tint="@color/favorite_red" />
+                        </FrameLayout>
+
                         <!-- Share Button -->
                         <FrameLayout
                             android:id="@+id/btnShare"
@@ -1245,6 +1267,39 @@
                         android:text="Phòng đã được đội ngũ RentHub khảo sát thực tế và kiểm tra hợp đồng mẫu. Đặt lịch xem phòng hoàn toàn miễn phí."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Nút Báo cáo tin đăng vi phạm (Chân trang, dành cho Khách thuê) -->
+                <LinearLayout
+                    android:id="@+id/btnReportListingFooter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_pill_search_tag"
+                    android:backgroundTint="#FFEBEE"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="12dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="Báo cáo tin vi phạm"
+                        android:src="@drawable/ic_report_flag"
+                        app:tint="@color/favorite_red" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="Báo cáo tin đăng sai sự thật / vi phạm"
+                        android:textColor="@color/favorite_red"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
 
             </LinearLayout>

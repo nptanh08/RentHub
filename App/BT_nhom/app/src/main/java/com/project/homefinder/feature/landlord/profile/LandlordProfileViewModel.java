@@ -9,7 +9,9 @@ import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.SetOptions;
 import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.User;
+import com.project.homefinder.core.data.model.ViolationReport;
 import com.project.homefinder.core.data.repository.AuthRepository;
+import com.project.homefinder.core.data.repository.ReportRepository;
 import com.project.homefinder.core.data.repository.RoomRepository;
 
 import java.util.ArrayList;
@@ -31,10 +33,12 @@ public class LandlordProfileViewModel extends ViewModel {
 
     private final AuthRepository authRepository;
     private final RoomRepository roomRepository;
+    private final ReportRepository reportRepository;
 
     private final MutableLiveData<User> currentUser = new MutableLiveData<>();
     private final MutableLiveData<Integer> managedRoomsCount = new MutableLiveData<>(0);
     private final MutableLiveData<List<Room>> landlordRooms = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<List<ViolationReport>> reportedListings = new MutableLiveData<>(new ArrayList<>());
     private final MutableLiveData<String> responseRate = new MutableLiveData<>("");
     private final MutableLiveData<String> ratingScore = new MutableLiveData<>("0.0");
     private final MutableLiveData<String> ratingReviewsCount = new MutableLiveData<>("0 nhận xét");
@@ -43,12 +47,22 @@ public class LandlordProfileViewModel extends ViewModel {
     private final MutableLiveData<String> toastMessage = new MutableLiveData<>();
 
     private ListenerRegistration userSnapshotListener;
+    private String observingUserId = "";
+    private ListenerRegistration reportsSnapshotListener;
+    private String observingReportsLandlordId = "";
 
     @Inject
-    public LandlordProfileViewModel(AuthRepository authRepository, RoomRepository roomRepository) {
+    public LandlordProfileViewModel(AuthRepository authRepository,
+                                    RoomRepository roomRepository,
+                                    ReportRepository reportRepository) {
         this.authRepository = authRepository;
         this.roomRepository = roomRepository;
+        this.reportRepository = reportRepository;
         loadProfileData();
+    }
+
+    public LiveData<List<ViolationReport>> getReportedListings() {
+        return reportedListings;
     }
 
     public LiveData<User> getCurrentUser() {
@@ -90,19 +104,26 @@ public class LandlordProfileViewModel extends ViewModel {
     public void loadProfileData() {
         User user = authRepository.getCurrentUserSession();
         if (user == null || user.getUserId() == null || user.getUserId().trim().isEmpty()) {
+            removeUserListener();
+            removeReportsListener();
             currentUser.setValue(null);
             landlordRooms.postValue(new ArrayList<>());
+            reportedListings.postValue(new ArrayList<>());
             managedRoomsCount.postValue(0);
             ratingScore.postValue("0.0");
             ratingReviewsCount.postValue("0 nhận xét");
             return;
         }
 
-        currentUser.setValue(user);
         String landlordId = user.getUserId().trim();
+        User existing = currentUser.getValue();
+        if (existing == null || !landlordId.equals(existing.getUserId())) {
+            currentUser.setValue(user);
+        }
 
-        // Lắng nghe Realtime Firestore collection "users" cho tài khoản hiện tại
+        // Lắng nghe Realtime Firestore collection "users" và "reports" cho tài khoản hiện tại
         attachUserListener(landlordId);
+        attachReportsListener(landlordId);
 
         roomRepository.getRoomsByLandlord(landlordId, new RoomRepository.Callback<List<Room>>() {
             @Override
@@ -142,24 +163,33 @@ public class LandlordProfileViewModel extends ViewModel {
 
     private void attachUserListener(String uid) {
         if (uid == null || uid.isEmpty() || uid.equals("landlord_default")) return;
+        if (userSnapshotListener != null && uid.equals(observingUserId)) {
+            return;
+        }
+        removeUserListener();
+        observingUserId = uid;
         try {
-            if (userSnapshotListener != null) {
-                userSnapshotListener.remove();
-            }
             userSnapshotListener = FirebaseFirestore.getInstance()
                     .collection("users")
                     .document(uid)
                     .addSnapshotListener((snapshot, error) -> {
                         if (error != null || snapshot == null || !snapshot.exists()) return;
-                        User updatedUser = snapshot.toObject(User.class);
+                        User updatedUser = User.fromDocumentSnapshot(snapshot);
                         if (updatedUser != null) {
-                            if (updatedUser.getUserId() == null || updatedUser.getUserId().isEmpty()) {
-                                updatedUser.setUserId(snapshot.getId());
-                            }
                             currentUser.postValue(updatedUser);
                         }
                     });
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+            observingUserId = "";
+        }
+    }
+
+    private void removeUserListener() {
+        if (userSnapshotListener != null) {
+            userSnapshotListener.remove();
+            userSnapshotListener = null;
+        }
+        observingUserId = "";
     }
 
     /**
@@ -236,11 +266,39 @@ public class LandlordProfileViewModel extends ViewModel {
         notificationsEnabled.setValue(enabled);
     }
 
-    public void logout() {
-        if (userSnapshotListener != null) {
-            userSnapshotListener.remove();
-            userSnapshotListener = null;
+    private void attachReportsListener(String landlordId) {
+        if (reportsSnapshotListener != null && landlordId.equals(observingReportsLandlordId)) {
+            return;
         }
+        removeReportsListener();
+        reportedListings.postValue(new ArrayList<>());
+        observingReportsLandlordId = landlordId;
+        if (landlordId.isEmpty() || reportRepository == null) return;
+
+        reportsSnapshotListener = reportRepository.observeReportsByLandlord(landlordId, new ReportRepository.Callback<List<ViolationReport>>() {
+            @Override
+            public void onSuccess(List<ViolationReport> result) {
+                reportedListings.postValue(result != null ? result : new ArrayList<>());
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                removeReportsListener();
+            }
+        });
+    }
+
+    private void removeReportsListener() {
+        if (reportsSnapshotListener != null) {
+            reportsSnapshotListener.remove();
+            reportsSnapshotListener = null;
+        }
+        observingReportsLandlordId = "";
+    }
+
+    public void logout() {
+        removeUserListener();
+        removeReportsListener();
         authRepository.logout();
         logoutSuccessEvent.setValue(true);
     }
@@ -248,9 +306,7 @@ public class LandlordProfileViewModel extends ViewModel {
     @Override
     protected void onCleared() {
         super.onCleared();
-        if (userSnapshotListener != null) {
-            userSnapshotListener.remove();
-            userSnapshotListener = null;
-        }
+        removeUserListener();
+        removeReportsListener();
     }
 }

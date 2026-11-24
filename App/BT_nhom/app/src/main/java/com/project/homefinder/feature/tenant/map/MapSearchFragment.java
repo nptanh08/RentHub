@@ -40,6 +40,7 @@ import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.UniversityLocation;
 import com.project.homefinder.core.data.repository.RoomRepository;
 import com.project.homefinder.core.util.NotificationHelper;
+import com.project.homefinder.core.util.VietnameseTextUtils;
 import com.project.homefinder.databinding.FragmentMapSearchBinding;
 import com.project.homefinder.feature.tenant.detail.RoomDetailFragment;
 import com.project.homefinder.feature.tenant.search.FilterBottomSheetDialogFragment;
@@ -85,7 +86,12 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
 
     private MapLocationSuggestionAdapter suggestionAdapter;
     private final List<UniversityLocation> allSuggestions = new ArrayList<>();
+    private final List<UniversityLocation> lastLocalSuggestions = new ArrayList<>();
     private boolean isSelectingSuggestion = false;
+    private boolean suppressNextLocationToast = false;
+    private final android.os.Handler searchDebounceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingOnlineSuggestRunnable;
+    private String pendingInitialSearchQuery = null;
 
     // Biến phục vụ cử chỉ kéo rê bản đồ (Touch Pan/Drag)
     private float dX = 0f, dY = 0f;
@@ -156,12 +162,13 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
         webSettings.setAllowFileAccess(true);
         webSettings.setLoadsImagesAutomatically(true);
         webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        webSettings.setUserAgentString(webSettings.getUserAgentString() + " RentHub-Android/1.0");
         binding.mapWebView.addJavascriptInterface(new Object() {
             @JavascriptInterface
             public void onRoomSelected(int index, String roomId) {
                 if (!isNearbyRoomsMode || getActivity() == null) return;
                 getActivity().runOnUiThread(() -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     Room target = null;
                     if (roomId != null && !roomId.isEmpty()) {
                         for (Room r : allRoomsList) {
@@ -199,10 +206,9 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
             public void onMapLocationChanged(String name, String subtitle, String keyword, double lat, double lng) {
                 if (getActivity() != null) {
                     getActivity().runOnUiThread(() -> {
+                        if (!isAdded() || binding == null) return;
                         updateSelectedMapLocation(name, subtitle, keyword, lat, lng);
-                        if (binding != null) {
-                            binding.cardSearchSuggestions.setVisibility(View.GONE);
-                        }
+                        binding.cardSearchSuggestions.setVisibility(View.GONE);
                         if (!isNearbyRoomsMode && getContext() != null) {
                             SharedPreferences prefs = requireContext().getSharedPreferences("renthub_prefs", Context.MODE_PRIVATE);
                             prefs.edit()
@@ -212,9 +218,86 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                                     .putFloat("pref_location_lat", (float) lat)
                                     .putFloat("pref_location_lng", (float) lng)
                                     .apply();
+                        } else if (isNearbyRoomsMode) {
+                            // Cập nhật danh sách phòng theo tọa độ mới (chỉ hiện toast khi người dùng chủ động tìm/chọn địa điểm)
+                            boolean shouldNotify = !suppressNextLocationToast;
+                            suppressNextLocationToast = false;
+                            mapCriteria.setKeyword("");
+                            applyCriteriaToMap(false);
+                            selectNearestRoomTo(lat, lng, 5.0);
+                            if (shouldNotify) {
+                                notifyAreaRoomsStatus(name, lat, lng);
+                            }
                         }
                     });
                 }
+            }
+
+            @JavascriptInterface
+            public void onOnlineSuggestions(String jsonPayloadStr) {
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> {
+                    if (!isAdded() || binding == null || suggestionAdapter == null || isSelectingSuggestion) return;
+                    String currentText = binding.etMapSearch.getText() != null
+                            ? binding.etMapSearch.getText().toString().trim() : "";
+                    if (currentText.length() < 2) return;
+                    try {
+                        org.json.JSONObject payload = new org.json.JSONObject(jsonPayloadStr);
+                        String respQuery = payload.optString("query", "");
+                        if (!VietnameseTextUtils.normalize(respQuery).equals(VietnameseTextUtils.normalize(currentText))) {
+                            return; // Bỏ qua phản hồi cũ không còn khớp từ khóa hiện tại
+                        }
+                        org.json.JSONArray arr = payload.optJSONArray("items");
+                        if (arr == null) return;
+                        List<UniversityLocation> merged = new ArrayList<>(lastLocalSuggestions);
+                        for (int i = 0; i < arr.length(); i++) {
+                            org.json.JSONObject obj = arr.getJSONObject(i);
+                            String name = obj.optString("name", "").trim();
+                            String subtitle = obj.optString("subtitle", "").trim();
+                            String district = obj.optString("district", "Việt Nam").trim();
+                            String keyword = obj.optString("keyword", "").trim();
+                            double lat = obj.optDouble("lat", 0);
+                            double lng = obj.optDouble("lng", 0);
+                            if (name.isEmpty() || lat == 0 || lng == 0) continue;
+
+                            boolean duplicate = false;
+                            String normName = VietnameseTextUtils.normalize(name);
+                            for (UniversityLocation existing : merged) {
+                                if (VietnameseTextUtils.normalize(existing.getName()).equals(normName)) {
+                                    duplicate = true;
+                                    break;
+                                }
+                            }
+                            if (!duplicate) {
+                                merged.add(new UniversityLocation(
+                                        "online_" + i + "_" + Math.abs(name.hashCode()),
+                                        "Bản đồ",
+                                        name,
+                                        subtitle.isEmpty() ? district : subtitle,
+                                        district,
+                                        district.isEmpty() ? "Địa điểm bản đồ" : district,
+                                        keyword,
+                                        lat,
+                                        lng
+                                ));
+                            }
+                        }
+                        suggestionAdapter.setData(merged);
+                        if (!merged.isEmpty() && binding.etMapSearch.hasFocus()) {
+                            binding.cardSearchSuggestions.setVisibility(View.VISIBLE);
+                        }
+                    } catch (Exception ignored) {}
+                });
+            }
+
+            @JavascriptInterface
+            public void onSearchNotFound(String query) {
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> {
+                    if (isAdded() && binding != null) {
+                        showToast("Không tìm thấy địa điểm \"" + query + "\". Hãy thử nhập kèm tên quận (vd: Trần Thái Tông, Cầu Giấy).");
+                    }
+                });
             }
         }, "AndroidBridge");
 
@@ -222,21 +305,26 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
             @Override
             public void onPageFinished(android.webkit.WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (!isAdded() || binding == null || binding.mapWebView == null) return;
+                if (url == null || url.startsWith("about:blank")) return;
                 isWebViewLoaded = true;
-                if (binding != null && binding.mapWebView != null) {
-                    binding.mapWebView.evaluateJavascript("setNearbyRoomsMode(" + isNearbyRoomsMode + ")", null);
-                    if (currentSelectedPlaceLat > 0 && currentSelectedPlaceLng > 0) {
-                        String safeName = currentSelectedPlaceName != null ? currentSelectedPlaceName.replace("'", "\\'") : "";
-                        String safeSub = currentSelectedPlaceSubtitle != null ? currentSelectedPlaceSubtitle.replace("'", "\\'") : "";
-                        String safeKey = currentSelectedPlaceKeyword != null ? currentSelectedPlaceKeyword.replace("'", "\\'") : "";
-                        int initZoom = isNearbyRoomsMode ? 15 : 16;
-                        String js = String.format(Locale.US, "focusCoordinates(%.6f, %.6f, %d, '%s', '%s', '%s')",
-                                currentSelectedPlaceLat, currentSelectedPlaceLng, initZoom, safeName, safeSub, safeKey);
-                        binding.mapWebView.evaluateJavascript(js, null);
-                    }
-                    if (isNearbyRoomsMode) {
-                        syncRoomsToWebView();
-                    }
+                binding.mapWebView.evaluateJavascript("setNearbyRoomsMode(" + isNearbyRoomsMode + ")", null);
+                if (pendingInitialSearchQuery != null && !pendingInitialSearchQuery.trim().isEmpty()) {
+                    String q = pendingInitialSearchQuery;
+                    pendingInitialSearchQuery = null;
+                    dispatchSearchToMapHtml(q);
+                } else if (currentSelectedPlaceLat > 0 && currentSelectedPlaceLng > 0) {
+                    suppressNextLocationToast = true;
+                    int initZoom = isNearbyRoomsMode ? 15 : 16;
+                    String js = String.format(Locale.US, "focusCoordinates(%.6f, %.6f, %d, %s, %s, %s)",
+                            currentSelectedPlaceLat, currentSelectedPlaceLng, initZoom,
+                            org.json.JSONObject.quote(currentSelectedPlaceName != null ? currentSelectedPlaceName : ""),
+                            org.json.JSONObject.quote(currentSelectedPlaceSubtitle != null ? currentSelectedPlaceSubtitle : ""),
+                            org.json.JSONObject.quote(currentSelectedPlaceKeyword != null ? currentSelectedPlaceKeyword : ""));
+                    binding.mapWebView.evaluateJavascript(js, null);
+                }
+                if (isNearbyRoomsMode) {
+                    syncRoomsToWebView();
                 }
             }
         });
@@ -271,9 +359,16 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
         if (getArguments() != null) {
             String initialKeyword = getArguments().getString(ARG_KEYWORD);
             if (initialKeyword != null && !initialKeyword.isEmpty()) {
+                isSelectingSuggestion = true;
                 binding.etMapSearch.setText(initialKeyword);
+                isSelectingSuggestion = false;
+                binding.btnClearSearch.setVisibility(View.VISIBLE);
                 mapCriteria.setKeyword(initialKeyword);
-                dispatchSearchToMapHtml(initialKeyword);
+                if (isWebViewLoaded) {
+                    dispatchSearchToMapHtml(initialKeyword);
+                } else {
+                    pendingInitialSearchQuery = initialKeyword;
+                }
             }
         }
         loadMapRooms();
@@ -302,7 +397,7 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
             binding.cardSearchSuggestions.setVisibility(View.VISIBLE);
         });
 
-        // Xử lý tìm kiếm thời gian thực theo từ khóa & hiển thị danh sách gợi ý
+        // Xử lý tìm kiếm thời gian thực theo từ khóa & hiển thị danh sách gợi ý (cục bộ + trực tuyến toàn Hà Nội)
         binding.etMapSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -312,12 +407,21 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                 if (isSelectingSuggestion) return;
                 String query = s != null ? s.toString().trim() : "";
                 binding.btnClearSearch.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
-                mapCriteria.setKeyword(query);
-                applyCriteriaToMap();
-                dispatchSearchToMapHtml(query);
+
+                if (pendingOnlineSuggestRunnable != null) {
+                    searchDebounceHandler.removeCallbacks(pendingOnlineSuggestRunnable);
+                }
+
+                filterSuggestions(query);
                 if (!query.isEmpty()) {
-                    filterSuggestions(query);
                     binding.cardSearchSuggestions.setVisibility(View.VISIBLE);
+                    if (query.length() >= 3 && lastLocalSuggestions.size() < 5) {
+                        pendingOnlineSuggestRunnable = () -> dispatchOnlineSuggestionsToMapHtml(query);
+                        searchDebounceHandler.postDelayed(pendingOnlineSuggestRunnable, 600);
+                    }
+                } else {
+                    mapCriteria.setKeyword("");
+                    applyCriteriaToMap();
                 }
             }
 
@@ -330,8 +434,12 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                 hideKeyboard();
                 binding.cardSearchSuggestions.setVisibility(View.GONE);
                 String query = binding.etMapSearch.getText() != null ? binding.etMapSearch.getText().toString().trim() : "";
-                applyCriteriaToMap();
-                dispatchSearchToMapHtml(query);
+                if (!query.isEmpty()) {
+                    dispatchSearchToMapHtml(query);
+                } else {
+                    mapCriteria.setKeyword("");
+                    applyCriteriaToMap();
+                }
                 return true;
             }
             return false;
@@ -428,12 +536,8 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
 
         // Định vị vị trí hiện tại / GPS
         binding.btnMapMyLocation.setOnClickListener(v -> {
+            suppressNextLocationToast = true;
             binding.mapWebView.evaluateJavascript("focusMyLocation()", null);
-            updateSelectedMapLocation("Vị trí hiện tại (GPS của bạn)", "Tọa độ GPS thực tế • Hà Nội", "gps", 20.9992, 105.8665);
-            if (isNearbyRoomsMode) {
-                applyCriteriaToMap();
-                selectNearestRoomTo(20.9992, 105.8665);
-            }
             showToast("Đã định vị vị trí hiện tại của bạn");
         });
 
@@ -511,15 +615,12 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
             if ("gps".equalsIgnoreCase(item.getSearchKeyword())) {
                 binding.mapWebView.evaluateJavascript("focusMyLocation()", null);
             } else if (item.getLatitude() > 0 && item.getLongitude() > 0) {
-                String safeName = item.getName() != null ? item.getName().replace("'", "\\'") : "";
-                String safeAddress = item.getAddress() != null ? item.getAddress().replace("'", "\\'") : "";
-                String safeKeyword = item.getSearchKeyword() != null ? item.getSearchKeyword().replace("'", "\\'") : "";
-                String js = String.format(Locale.US, "focusCoordinates(%.6f, %.6f, 16, '%s', '%s', '%s')",
+                String js = String.format(Locale.US, "focusCoordinates(%.6f, %.6f, 16, %s, %s, %s)",
                         item.getLatitude(),
                         item.getLongitude(),
-                        safeName,
-                        safeAddress,
-                        safeKeyword);
+                        org.json.JSONObject.quote(item.getName() != null ? item.getName() : ""),
+                        org.json.JSONObject.quote(item.getAddress() != null ? item.getAddress() : ""),
+                        org.json.JSONObject.quote(item.getSearchKeyword() != null ? item.getSearchKeyword() : ""));
                 binding.mapWebView.evaluateJavascript(js, null);
             } else {
                 dispatchSearchToMapHtml(item.getName());
@@ -538,12 +639,11 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                         .putFloat("pref_location_lng", (float) item.getLongitude())
                         .apply();
                 showToast("Đã chọn vị trí: " + item.getName());
-            } else if (isNearbyRoomsMode) {
-                // Ở chế độ Bản đồ tìm trọ gần bạn: tự động lọc/quét các phòng gần khu vực vừa chọn
+            } else if (isNearbyRoomsMode && (item.getLatitude() <= 0 || item.getLongitude() <= 0)
+                    && !"gps".equalsIgnoreCase(item.getSearchKeyword())) {
+                // Nếu item chưa có tọa độ sẵn, searchAndFocus sẽ kích hoạt onMapLocationChanged
                 mapCriteria.setKeyword("");
                 applyCriteriaToMap();
-                selectNearestRoomTo(item.getLatitude(), item.getLongitude());
-                showToast("Đang hiển thị phòng trọ gần " + item.getName());
             }
         });
     }
@@ -559,7 +659,9 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
         allSuggestions.add(new UniversityLocation("dav", "DAV", "Học viện Ngoại Giao (DAV)", "69 Chùa Láng, P. Láng Thượng, Q. Đống Đa", "Đống Đa", "Khu vực trường ĐH", "chùa láng", 21.0238, 105.8042));
         allSuggestions.add(new UniversityLocation("vnu", "VNU", "ĐH Quốc Gia Hà Nội (VNU)", "144 Xuân Thủy, P. Dịch Vọng Hậu, Q. Cầu Giấy", "Cầu Giấy", "Khu vực trường ĐH", "cầu giấy", 21.0368, 105.7818));
         allSuggestions.add(new UniversityLocation("hnue", "HNUE", "ĐH Sư Phạm Hà Nội (HNUE)", "136 Xuân Thủy, P. Dịch Vọng Hậu, Q. Cầu Giấy", "Cầu Giấy", "Khu vực trường ĐH", "sư phạm", 21.0368, 105.7818));
+        allSuggestions.add(new UniversityLocation("ajc", "AJC", "Học viện Báo chí & Tuyên truyền (AJC)", "36 Xuân Thủy, P. Dịch Vọng Hậu, Q. Cầu Giấy", "Cầu Giấy", "Khu vực trường ĐH", "báo chí", 21.0369, 105.7885));
         allSuggestions.add(new UniversityLocation("tmu", "TMU", "ĐH Thương Mại (TMU)", "79 Hồ Tùng Mậu, P. Mai Dịch, Q. Cầu Giấy", "Cầu Giấy", "Khu vực trường ĐH", "thương mại", 21.0360, 105.7725));
+        allSuggestions.add(new UniversityLocation("epu", "EPU", "ĐH Điện Lực - Hoàng Quốc Việt", "235 Hoàng Quốc Việt, Cổ Nhuế / Q. Cầu Giấy", "Cầu Giấy", "Khu vực trường ĐH", "hoàng quốc việt", 21.0466, 105.7847));
         allSuggestions.add(new UniversityLocation("utc", "UTC", "ĐH Giao Thông Vận Tải (UTC)", "Số 3 Cầu Giấy, P. Láng Thượng, Q. Đống Đa", "Đống Đa", "Khu vực trường ĐH", "giao thông", 21.0285, 105.8030));
         allSuggestions.add(new UniversityLocation("hmu", "HMU", "ĐH Y Hà Nội (HMU)", "Số 1 Tôn Thất Tùng, P. Trung Tự, Q. Đống Đa", "Đống Đa", "Khu vực trường ĐH", "y hà nội", 21.0028, 105.8315));
         allSuggestions.add(new UniversityLocation("tlu", "TLU", "ĐH Thủy Lợi (TLU)", "175 Tây Sơn, P. Trung Liệt, Q. Đống Đa", "Đống Đa", "Khu vực trường ĐH", "thủy lợi", 21.0078, 105.8240));
@@ -568,10 +670,28 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
         allSuggestions.add(new UniversityLocation("ptit", "PTIT", "Học viện Bưu Chính Viễn Thông (PTIT)", "Km 10 Đường Trần Phú, Q. Hà Đông", "Hà Đông", "Khu vực trường ĐH", "bưu chính", 20.9805, 105.7875));
         allSuggestions.add(new UniversityLocation("haui", "HaUI", "ĐH Công Nghiệp Hà Nội (HaUI)", "298 Cầu Diễn, P. Minh Khai, Q. Bắc Từ Liêm", "Bắc Từ Liêm", "Khu vực trường ĐH", "công nghiệp", 21.0535, 105.7350));
         allSuggestions.add(new UniversityLocation("aof", "AOF", "Học viện Tài Chính (AOF)", "58 Lê Văn Hiến, P. Đức Thắng, Q. Bắc Từ Liêm", "Bắc Từ Liêm", "Khu vực trường ĐH", "tài chính", 21.0770, 105.7760));
-        allSuggestions.add(new UniversityLocation("hbt", "HBT", "Khu vực Q. Hai Bà Trưng", "Trung tâm Q. Hai Bà Trưng, Hà Nội", "Hai Bà Trưng", "Quận trung tâm", "hai bà trưng", 21.0060, 105.8550));
+        // Các tuyến phố & phường trọng điểm Quận Cầu Giấy
         allSuggestions.add(new UniversityLocation("cg", "CG", "Khu vực Q. Cầu Giấy", "Trung tâm Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Quận trung tâm", "cầu giấy", 21.0333, 105.7940));
+        allSuggestions.add(new UniversityLocation("cg_ttt", "Trần Thái Tông", "Phố Trần Thái Tông (Dịch Vọng)", "P. Dịch Vọng, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Tuyến phố Cầu Giấy", "trần thái tông", 21.0320, 105.7887));
+        allSuggestions.add(new UniversityLocation("cg_dt", "Duy Tân", "Phố Duy Tân - Tôn Thất Thuyết", "P. Dịch Vọng Hậu, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Tuyến phố Cầu Giấy", "duy tân", 21.0310, 105.7830));
+        allSuggestions.add(new UniversityLocation("cg_tk", "Trung Kính", "Phố Trung Kính - Yên Hòa", "P. Yên Hòa, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Tuyến phố Cầu Giấy", "trung kính", 21.0185, 105.7928));
+        allSuggestions.add(new UniversityLocation("cg_tdh", "Trần Duy Hưng", "Đường Trần Duy Hưng - Trung Hòa", "P. Trung Hòa, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Tuyến phố Cầu Giấy", "trần duy hưng", 21.0085, 105.7945));
+        allSuggestions.add(new UniversityLocation("cg_hqv", "Hoàng Quốc Việt", "Đường Hoàng Quốc Việt - Nghĩa Đô", "P. Nghĩa Đô / Nghĩa Tân, Q. Cầu Giấy", "Cầu Giấy", "Tuyến phố Cầu Giấy", "hoàng quốc việt", 21.0468, 105.7923));
+        allSuggestions.add(new UniversityLocation("cg_nps", "Nguyễn Phong Sắc", "Phố Nguyễn Phong Sắc - Nghĩa Tân", "P. Nghĩa Tân / Dịch Vọng, Q. Cầu Giấy", "Cầu Giấy", "Tuyến phố Cầu Giấy", "nguyễn phong sắc", 21.0402, 105.7897));
+        allSuggestions.add(new UniversityLocation("cg_qh", "Quan Hoa", "Phường Quan Hoa - Nguyễn Khang", "P. Quan Hoa, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Tuyến phố Cầu Giấy", "quan hoa", 21.0308, 105.8005));
+        allSuggestions.add(new UniversityLocation("cg_tqh", "Trần Quốc Hoàn", "Phố Trần Quốc Hoàn - Mai Dịch", "P. Dịch Vọng Hậu / Mai Dịch, Q. Cầu Giấy", "Cầu Giấy", "Tuyến phố Cầu Giấy", "trần quốc hoàn", 21.0414, 105.7852));
+        allSuggestions.add(new UniversityLocation("cg_cv", "CV Cầu Giấy", "Công viên Cầu Giấy - Chùa Hà", "P. Dịch Vọng, Q. Cầu Giấy, Hà Nội", "Cầu Giấy", "Địa điểm Cầu Giấy", "công viên cầu giấy", 21.0285, 105.7905));
+        allSuggestions.add(new UniversityLocation("cg_keangnam", "Keangnam", "Khu vực Keangnam - Phạm Hùng", "Phạm Hùng, giáp Q. Cầu Giấy / Nam Từ Liêm", "Cầu Giấy", "Khu đô thị", "phạm hùng", 21.0170, 105.7840));
+        // Các quận nội thành khác tại Hà Nội
+        allSuggestions.add(new UniversityLocation("hbt", "HBT", "Khu vực Q. Hai Bà Trưng", "Trung tâm Q. Hai Bà Trưng, Hà Nội", "Hai Bà Trưng", "Quận trung tâm", "hai bà trưng", 21.0060, 105.8550));
         allSuggestions.add(new UniversityLocation("dd", "ĐĐ", "Khu vực Q. Đống Đa", "Trung tâm Q. Đống Đa, Hà Nội", "Đống Đa", "Quận trung tâm", "đống đa", 21.0180, 105.8280));
         allSuggestions.add(new UniversityLocation("tx", "TX", "Khu vực Q. Thanh Xuân", "Trung tâm Q. Thanh Xuân, Hà Nội", "Thanh Xuân", "Quận trung tâm", "thanh xuân", 20.9930, 105.8080));
+        allSuggestions.add(new UniversityLocation("bd", "BĐ", "Khu vực Q. Ba Đình", "Trung tâm Q. Ba Đình, Hà Nội", "Ba Đình", "Quận trung tâm", "ba đình", 21.0340, 105.8250));
+        allSuggestions.add(new UniversityLocation("th", "TH", "Khu vực Q. Tây Hồ", "Khu vực Hồ Tây, Q. Tây Hồ, Hà Nội", "Tây Hồ", "Quận trung tâm", "tây hồ", 21.0680, 105.8180));
+        allSuggestions.add(new UniversityLocation("hk", "HK", "Khu vực Q. Hoàn Kiếm", "Trung tâm Q. Hoàn Kiếm, Hà Nội", "Hoàn Kiếm", "Quận trung tâm", "hoàn kiếm", 21.0285, 105.8542));
+        allSuggestions.add(new UniversityLocation("ntl", "NTL", "Khu vực Mỹ Đình - Nam Từ Liêm", "Mỹ Đình, Q. Nam Từ Liêm, Hà Nội", "Nam Từ Liêm", "Khu vực nội thành", "mỹ đình", 21.0280, 105.7680));
+        allSuggestions.add(new UniversityLocation("hd", "HĐ", "Khu vực Q. Hà Đông", "Trung tâm Q. Hà Đông, Hà Nội", "Hà Đông", "Khu vực nội thành", "hà đông", 20.9720, 105.7780));
+        allSuggestions.add(new UniversityLocation("lb", "LB", "Khu vực Q. Long Biên", "Nguyễn Văn Cừ / Cổ Linh, Q. Long Biên", "Long Biên", "Khu vực nội thành", "long biên", 21.0365, 105.8930));
         allSuggestions.add(new UniversityLocation("hm", "HM", "Khu vực Q. Hoàng Mai", "Khu vực Q. Hoàng Mai, Hà Nội", "Hoàng Mai", "Khu vực nội thành", "hoàng mai", 20.9750, 105.8450));
         allSuggestions.add(new UniversityLocation("times", "Times", "KĐT Times City (Minh Khai)", "458 Minh Khai, P. Vĩnh Tuy, Q. Hai Bà Trưng", "Hai Bà Trưng", "Khu đô thị", "minh khai", 20.9950, 105.8680));
         allSuggestions.add(new UniversityLocation("namdu", "Nam Dư", "Phố Nam Dư (Lĩnh Nam)", "Số 5 Nam Dư, P. Lĩnh Nam, Q. Hoàng Mai", "Hoàng Mai", "Khu vực dân cư", "nam dư", 20.9785, 105.8855));
@@ -580,21 +700,25 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
 
     private void filterSuggestions(String query) {
         if (suggestionAdapter == null) return;
+        lastLocalSuggestions.clear();
         if (query == null || query.trim().isEmpty()) {
+            lastLocalSuggestions.addAll(allSuggestions);
             suggestionAdapter.setData(new ArrayList<>(allSuggestions));
             return;
         }
-        String lowerQuery = query.trim().toLowerCase();
+        String normQuery = VietnameseTextUtils.normalize(query);
         List<UniversityLocation> filtered = new ArrayList<>();
         for (UniversityLocation item : allSuggestions) {
-            boolean matchName = item.getName() != null && item.getName().toLowerCase().contains(lowerQuery);
-            boolean matchShort = item.getShortName() != null && item.getShortName().toLowerCase().contains(lowerQuery);
-            boolean matchAddress = item.getAddress() != null && item.getAddress().toLowerCase().contains(lowerQuery);
-            boolean matchKeyword = item.getSearchKeyword() != null && item.getSearchKeyword().toLowerCase().contains(lowerQuery);
-            if (matchName || matchShort || matchAddress || matchKeyword) {
+            boolean matchName = VietnameseTextUtils.containsIgnoreAccent(item.getName(), normQuery);
+            boolean matchShort = VietnameseTextUtils.containsIgnoreAccent(item.getShortName(), normQuery);
+            boolean matchAddress = VietnameseTextUtils.containsIgnoreAccent(item.getAddress(), normQuery);
+            boolean matchDistrict = VietnameseTextUtils.containsIgnoreAccent(item.getDistrict(), normQuery);
+            boolean matchKeyword = VietnameseTextUtils.containsIgnoreAccent(item.getSearchKeyword(), normQuery);
+            if (matchName || matchShort || matchAddress || matchDistrict || matchKeyword) {
                 filtered.add(item);
             }
         }
+        lastLocalSuggestions.addAll(filtered);
         suggestionAdapter.setData(filtered);
     }
 
@@ -634,6 +758,7 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
     private void setupCampusClickListener() {
         binding.campusHubt.setOnClickListener(v -> {
             // Tự động chọn phòng trọ ngõ 124 Vĩnh Tuy gần cổng trường HUBT nhất (350m)
+            suppressNextLocationToast = true;
             selectRoomFromAllIndex(0);
             binding.mapWebView.evaluateJavascript("focusHubt(); selectRoom(0);", null);
             showToast("Đang xem phòng trọ cạnh cổng trường ĐH HUBT");
@@ -790,6 +915,10 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
     }
 
     private void applyCriteriaToMap() {
+        applyCriteriaToMap(true);
+    }
+
+    private void applyCriteriaToMap(boolean autoSelectNearest) {
         mapRooms.clear();
         String keyword = mapCriteria.getKeyword() != null ? mapCriteria.getKeyword().trim().toLowerCase() : "";
 
@@ -799,21 +928,30 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                 continue;
             }
 
-            // 1. Lọc theo từ khóa tìm kiếm (Ví dụ: "kinh doanh", "hubt", "vĩnh tuy", "times city"...)
+            // 1. Lọc theo từ khóa tìm kiếm không dấu trên toàn Hà Nội (Cầu Giấy, Đống Đa, Hai Bà Trưng, Thanh Xuân...)
             if (!keyword.isEmpty()) {
-                boolean matchTitle = r.getTitle() != null && r.getTitle().toLowerCase().contains(keyword);
-                boolean matchAddress = r.getAddress() != null && r.getAddress().toLowerCase().contains(keyword);
-                boolean matchDistance = r.getDistanceInfo() != null && r.getDistanceInfo().toLowerCase().contains(keyword);
-                boolean matchHubt = (keyword.contains("kinh doanh") || keyword.contains("hubt")) &&
-                        (r.getAddress() != null && r.getAddress().toLowerCase().contains("vĩnh tuy"));
-                boolean matchHaiBaTrung = (keyword.contains("hai bà trưng") || keyword.contains("hbt") || keyword.contains("hà nội")) &&
-                        (r.getAddress() != null && r.getAddress().toLowerCase().contains("hai bà trưng"));
-                boolean matchBachKhoa = (keyword.contains("bách khoa") || keyword.contains("hust")) &&
-                        (r.getAddress() != null && (r.getAddress().toLowerCase().contains("hai bà trưng") || r.getAddress().toLowerCase().contains("lĩnh nam") || r.getAddress().toLowerCase().contains("minh khai")));
-                boolean matchNeu = (keyword.contains("kinh tế") || keyword.contains("neu") || keyword.contains("giải phóng")) &&
-                        (r.getAddress() != null && (r.getAddress().toLowerCase().contains("hai bà trưng") || r.getAddress().toLowerCase().contains("kim ngưu")));
+                String normKw = VietnameseTextUtils.normalize(keyword);
+                String normAddr = VietnameseTextUtils.normalize(r.getAddress());
+                boolean matchTitle = VietnameseTextUtils.containsIgnoreAccent(r.getTitle(), normKw);
+                boolean matchAddress = normAddr.contains(normKw);
+                boolean matchDistance = VietnameseTextUtils.containsIgnoreAccent(r.getDistanceInfo(), normKw);
+                boolean matchBuilding = VietnameseTextUtils.containsIgnoreAccent(r.getBuildingName(), normKw);
+                boolean matchHubt = (normKw.contains("kinh doanh") || normKw.contains("hubt")) && normAddr.contains("vinh tuy");
+                boolean matchHaiBaTrung = (normKw.contains("hai ba trung") || normKw.contains("hbt")) && normAddr.contains("hai ba trung");
+                boolean matchBachKhoa = (normKw.contains("bach khoa") || normKw.contains("hust"))
+                        && (normAddr.contains("hai ba trung") || normAddr.contains("bach khoa") || normAddr.contains("minh khai"));
+                boolean matchNeu = (normKw.contains("kinh te") || normKw.contains("neu") || normKw.contains("giai phong"))
+                        && (normAddr.contains("hai ba trung") || normAddr.contains("giai phong") || normAddr.contains("kim nguu"));
+                boolean matchCauGiay = (normKw.contains("cau giay") || normKw.contains("xuan thuy") || normKw.contains("duy tan")
+                        || normKw.contains("tran thai tong") || normKw.contains("trung kinh") || normKw.contains("yen hoa")
+                        || normKw.contains("hoang quoc viet") || normKw.contains("nguyen phong sac") || normKw.contains("nghia tan")
+                        || normKw.contains("quan hoa") || normKw.contains("mai dich") || normKw.contains("ho tung mau")
+                        || normKw.contains("quoc gia") || normKw.contains("vnu") || normKw.contains("su pham") || normKw.contains("hnue")
+                        || normKw.contains("thuong mai") || normKw.contains("tmu") || normKw.contains("bao chi") || normKw.contains("ajc"))
+                        && normAddr.contains("cau giay");
 
-                if (!matchTitle && !matchAddress && !matchDistance && !matchHubt && !matchHaiBaTrung && !matchBachKhoa && !matchNeu) {
+                if (!matchTitle && !matchAddress && !matchDistance && !matchBuilding
+                        && !matchHubt && !matchHaiBaTrung && !matchBachKhoa && !matchNeu && !matchCauGiay) {
                     continue;
                 }
             }
@@ -857,7 +995,7 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                 }
                 String district = mapCriteria.getDistrict();
                 if (district != null && !district.isEmpty() && !"all".equalsIgnoreCase(district)) {
-                    if (r.getAddress() == null || !r.getAddress().toLowerCase().contains(district.toLowerCase())) {
+                    if (!VietnameseTextUtils.containsIgnoreAccent(r.getAddress(), district)) {
                         continue;
                     }
                 }
@@ -876,8 +1014,8 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
 
         if (isNearbyRoomsMode) {
             if (!mapRooms.isEmpty()) {
-                if (currentSelectedRoom == null || !mapRooms.contains(currentSelectedRoom)) {
-                    selectNearestRoomTo(currentSelectedPlaceLat, currentSelectedPlaceLng);
+                if (autoSelectNearest && (currentSelectedRoom == null || !mapRooms.contains(currentSelectedRoom))) {
+                    selectNearestRoomTo(currentSelectedPlaceLat, currentSelectedPlaceLng, 5.0);
                 } else {
                     syncRoomsToWebView();
                 }
@@ -896,8 +1034,12 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
     }
 
     private void selectNearestRoomTo(double targetLat, double targetLng) {
+        selectNearestRoomTo(targetLat, targetLng, 0);
+    }
+
+    private void selectNearestRoomTo(double targetLat, double targetLng, double maxDistanceKm) {
         if (mapRooms.isEmpty()) return;
-        Room bestRoom = mapRooms.get(0);
+        Room bestRoom = null;
         double minDistance = Double.MAX_VALUE;
         for (Room r : mapRooms) {
             if (r.getLatitude() > 0 && r.getLongitude() > 0 && targetLat > 0 && targetLng > 0) {
@@ -908,6 +1050,15 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
                     bestRoom = r;
                 }
             }
+        }
+        if (bestRoom == null || (maxDistanceKm > 0 && minDistance > maxDistanceKm)) {
+            selectedIndex = -1;
+            currentSelectedRoom = null;
+            if (binding != null && isNearbyRoomsMode) {
+                binding.bottomPreviewContainer.setVisibility(View.GONE);
+            }
+            syncRoomsToWebView();
+            return;
         }
         currentSelectedRoom = bestRoom;
         selectedIndex = allRoomsList.indexOf(bestRoom);
@@ -1037,10 +1188,37 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
         }
     }
 
+    private void notifyAreaRoomsStatus(String placeName, double targetLat, double targetLng) {
+        if (!isAdded() || placeName == null || placeName.trim().isEmpty()) return;
+        int nearbyCount = 0;
+        for (Room r : mapRooms) {
+            if (r != null && r.getLatitude() > 0 && r.getLongitude() > 0 && targetLat > 0 && targetLng > 0) {
+                double distKm = calculateRoadDistanceKm(targetLat, targetLng, r.getLatitude(), r.getLongitude());
+                if (distKm <= 5.0) {
+                    nearbyCount++;
+                }
+            }
+        }
+        if (nearbyCount > 0) {
+            showToast("Tìm thấy " + nearbyCount + " phòng trọ quanh " + placeName);
+        } else {
+            showToast("Đã di chuyển tới " + placeName + " (chưa có phòng trọ đăng trong bán kính 5km)");
+        }
+    }
+
     private void dispatchSearchToMapHtml(String query) {
         if (binding != null && binding.mapWebView != null && query != null && !query.trim().isEmpty()) {
-            String safeQuery = query.trim().replace("'", "\\'");
-            binding.mapWebView.evaluateJavascript("searchAndFocus('" + safeQuery + "')", null);
+            if (!isWebViewLoaded) {
+                pendingInitialSearchQuery = query.trim();
+                return;
+            }
+            binding.mapWebView.evaluateJavascript("searchAndFocus(" + org.json.JSONObject.quote(query.trim()) + ")", null);
+        }
+    }
+
+    private void dispatchOnlineSuggestionsToMapHtml(String query) {
+        if (binding != null && binding.mapWebView != null && isWebViewLoaded && query != null && query.trim().length() >= 2) {
+            binding.mapWebView.evaluateJavascript("searchSuggestionsOnline(" + org.json.JSONObject.quote(query.trim()) + ")", null);
         }
     }
 
@@ -1246,12 +1424,16 @@ public class MapSearchFragment extends BaseFragment<FragmentMapSearchBinding> {
 
     @Override
     public void onDestroyView() {
+        searchDebounceHandler.removeCallbacksAndMessages(null);
+        pendingOnlineSuggestRunnable = null;
         if (mapRoomsListenerRegistration != null) {
             mapRoomsListenerRegistration.remove();
             mapRoomsListenerRegistration = null;
         }
+        isWebViewLoaded = false;
         if (binding != null && binding.mapWebView != null) {
             try {
+                binding.mapWebView.setWebViewClient(null);
                 binding.mapWebView.removeJavascriptInterface("AndroidBridge");
                 binding.mapWebView.stopLoading();
                 binding.mapWebView.loadUrl("about:blank");

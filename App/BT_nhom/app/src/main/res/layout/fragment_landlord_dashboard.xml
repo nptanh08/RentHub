@@ -1393,6 +1393,7 @@
                     app:tint="@color/text_hint" />
 
                 <TextView
+                    android:id="@+id/tvNavAptBadge"
                     android:layout_width="14dp"
                     android:layout_height="14dp"
                     android:layout_gravity="top|end"

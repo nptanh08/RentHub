@@ -1,5 +1,8 @@
 package com.project.homefinder.core.data.model;
 
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.IgnoreExtraProperties;
+import com.google.firebase.firestore.PropertyName;
 import com.google.firebase.firestore.ServerTimestamp;
 import java.io.Serializable;
 import java.util.Date;
@@ -8,6 +11,7 @@ import java.util.Date;
  * Model đại diện cho thông tin tài khoản người dùng trong hệ thống RentHub.
  * Phân quyền 3 vai trò: Khách thuê (TENANT), Chủ trọ (LANDLORD), Quản trị viên (ADMIN).
  */
+@IgnoreExtraProperties
 public class User implements Serializable {
     public static final String ROLE_TENANT = "TENANT";
     public static final String ROLE_LANDLORD = "LANDLORD";
@@ -103,28 +107,22 @@ public class User implements Serializable {
         this.createdAt = createdAt;
     }
 
+    @PropertyName("isVerified")
     public boolean isVerified() {
         return isVerified;
     }
 
-    // Alias setter để Firestore CustomClassMapper ánh xạ trường boolean "isVerified" thành công
-    public void setIsVerified(boolean isVerified) {
-        this.isVerified = isVerified;
-    }
-
+    @PropertyName("isVerified")
     public void setVerified(boolean verified) {
         isVerified = verified;
     }
 
+    @PropertyName("isGuaranteeSigned")
     public boolean isGuaranteeSigned() {
         return isGuaranteeSigned;
     }
 
-    // Alias setter để Firestore CustomClassMapper ánh xạ trường boolean "isGuaranteeSigned" thành công
-    public void setIsGuaranteeSigned(boolean isGuaranteeSigned) {
-        this.isGuaranteeSigned = isGuaranteeSigned;
-    }
-
+    @PropertyName("isGuaranteeSigned")
     public void setGuaranteeSigned(boolean guaranteeSigned) {
         isGuaranteeSigned = guaranteeSigned;
     }
@@ -183,5 +181,61 @@ public class User implements Serializable {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    /**
+     * Parse an toàn DocumentSnapshot của collection "users" sang User:
+     * - Bắt mọi lỗi kiểu dữ liệu Firestore để không crash async listener.
+     * - Ưu tiên khóa chuẩn "isVerified"/"isGuaranteeSigned" (hỗ trợ cả bật và thu hồi false),
+     *   chỉ fallback sang khóa cũ "verified"/"guaranteeSigned" khi khóa chuẩn vắng mặt.
+     * - Fallback an toàn cho khóa cũ "phone" và "avatar" nếu trường chuẩn rỗng.
+     */
+    public static User fromDocumentSnapshot(DocumentSnapshot doc) {
+        if (doc == null || !doc.exists()) {
+            return null;
+        }
+        User user;
+        try {
+            user = doc.toObject(User.class);
+        } catch (Exception e) {
+            return null;
+        }
+        if (user == null) {
+            return null;
+        }
+        if (user.getUserId() == null || user.getUserId().trim().isEmpty()) {
+            user.setUserId(doc.getId());
+        }
+        Object rawIsVerified = doc.get("isVerified");
+        if (rawIsVerified instanceof Boolean) {
+            user.setVerified((Boolean) rawIsVerified);
+        } else {
+            Object rawVerified = doc.get("verified");
+            if (rawVerified instanceof Boolean) {
+                user.setVerified((Boolean) rawVerified);
+            }
+        }
+        Object rawIsGuarantee = doc.get("isGuaranteeSigned");
+        if (rawIsGuarantee instanceof Boolean) {
+            user.setGuaranteeSigned((Boolean) rawIsGuarantee);
+        } else {
+            Object rawGuarantee = doc.get("guaranteeSigned");
+            if (rawGuarantee instanceof Boolean) {
+                user.setGuaranteeSigned((Boolean) rawGuarantee);
+            }
+        }
+        if (user.getPhoneNumber() == null || user.getPhoneNumber().trim().isEmpty()) {
+            Object rawPhone = doc.get("phone");
+            if (rawPhone instanceof String && !((String) rawPhone).trim().isEmpty()) {
+                user.setPhoneNumber(((String) rawPhone).trim());
+            }
+        }
+        if (user.getAvatarUrl() == null || user.getAvatarUrl().trim().isEmpty()) {
+            Object rawAvatar = doc.get("avatar");
+            if (rawAvatar instanceof String && !((String) rawAvatar).trim().isEmpty()) {
+                user.setAvatarUrl(((String) rawAvatar).trim());
+            }
+        }
+        return user;
     }
 }

@@ -13,12 +13,18 @@ import androidx.navigation.Navigation;
 
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.project.homefinder.R;
 import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.User;
+import com.project.homefinder.core.data.model.ViolationReport;
 import com.project.homefinder.core.data.repository.AuthRepository;
+import com.project.homefinder.core.data.repository.ReportRepository;
 import com.project.homefinder.core.util.RentHubDialog;
 import com.project.homefinder.databinding.FragmentAdminDashboardBinding;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.inject.Inject;
 
@@ -33,6 +39,9 @@ public class AdminDashboardFragment extends Fragment {
     @Inject
     FirebaseFirestore firestore;
 
+    @Inject
+    ReportRepository reportRepository;
+
     private FragmentAdminDashboardBinding binding;
     private int totalUsersCount = 0;
     private int tenantUsersCount = 0;
@@ -40,6 +49,8 @@ public class AdminDashboardFragment extends Fragment {
     private int totalRoomsCount = 0;
     private int pendingRoomsCount = 0;
     private int pendingReportsCount = 0;
+    private final List<ViolationReport> realtimeReports = new ArrayList<>();
+    private ListenerRegistration reportsListenerRegistration;
 
     @Nullable
     @Override
@@ -105,17 +116,35 @@ public class AdminDashboardFragment extends Fragment {
             pendingRoomsCount = pending;
         });
 
-        firestore.collection("reports").get().addOnSuccessListener(snap -> {
-            if (!isAdded() || snap == null) return;
-            int pending = 0;
-            for (DocumentSnapshot d : snap.getDocuments()) {
-                String status = d.getString("status");
-                if (status == null || "PENDING".equalsIgnoreCase(status)) {
-                    pending++;
+        if (reportsListenerRegistration != null) {
+            reportsListenerRegistration.remove();
+            reportsListenerRegistration = null;
+        }
+        if (reportRepository != null) {
+            reportsListenerRegistration = reportRepository.observeAllReports(new ReportRepository.Callback<List<ViolationReport>>() {
+                @Override
+                public void onSuccess(List<ViolationReport> result) {
+                    if (!isAdded()) return;
+                    realtimeReports.clear();
+                    int pending = 0;
+                    if (result != null) {
+                        realtimeReports.addAll(result);
+                        for (ViolationReport r : result) {
+                            if (r != null && r.isPending()) pending++;
+                        }
+                    }
+                    pendingReportsCount = pending;
                 }
-            }
-            pendingReportsCount = pending;
-        });
+
+                @Override
+                public void onError(String errorMessage) {
+                    if (reportsListenerRegistration != null) {
+                        reportsListenerRegistration.remove();
+                        reportsListenerRegistration = null;
+                    }
+                }
+            });
+        }
     }
 
     private void setupClickListeners() {
@@ -143,13 +172,23 @@ public class AdminDashboardFragment extends Fragment {
         });
 
         binding.itemManageReports.setOnClickListener(v -> {
-            RentHubDialog.builder(requireContext())
+            RentHubDialog.Builder builder = RentHubDialog.builder(requireContext())
                     .setTheme(RentHubDialog.THEME_DANGER)
-                    .setIcon("⚠️")
+                    .setIcon("🚩")
                     .setTitle(getString(R.string.admin_action_manage_reports))
-                    .setSubtitle("Dữ liệu thực tế từ Firebase: Hiện có " + pendingReportsCount + " báo cáo vi phạm đang chờ xử lý.")
-                    .setPrimaryButton(getString(R.string.btn_agree), null)
-                    .show();
+                    .setSubtitle("Đồng bộ Realtime Firebase: Hiện có " + pendingReportsCount
+                            + " báo cáo đang chờ xác minh trong tổng số " + realtimeReports.size()
+                            + " báo cáo. Vui lòng dùng Web Admin Portal để cảnh cáo hoặc ẩn bài đăng.");
+            int shown = 0;
+            for (ViolationReport r : realtimeReports) {
+                if (shown >= 5) break;
+                String label = (!r.getRoomCode().isEmpty() ? r.getRoomCode() + " • " : "")
+                        + (!r.getRoomTitle().isEmpty() ? r.getRoomTitle() : "Phòng trọ");
+                String val = r.getReportCategory() + " (" + r.getStatusDisplayLabel() + ")";
+                builder.addInfoRow(label, val, r.isPending());
+                shown++;
+            }
+            builder.setPrimaryButton(getString(R.string.btn_agree), null).show();
         });
 
         binding.itemSystemSettings.setOnClickListener(v -> {
@@ -184,6 +223,10 @@ public class AdminDashboardFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (reportsListenerRegistration != null) {
+            reportsListenerRegistration.remove();
+            reportsListenerRegistration = null;
+        }
         super.onDestroyView();
         binding = null;
     }

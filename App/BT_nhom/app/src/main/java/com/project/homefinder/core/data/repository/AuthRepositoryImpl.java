@@ -70,20 +70,22 @@ public class AuthRepositoryImpl implements AuthRepository {
                     // Đọc hồ sơ chi tiết và vai trò (Role) từ Firestore /users/{uid}
                     firestore.collection("users").document(uid).get()
                             .addOnSuccessListener(documentSnapshot -> {
-                                User user = null;
+                                User user;
                                 if (documentSnapshot.exists()) {
-                                    user = documentSnapshot.toObject(User.class);
-                                }
-                                if (user == null) {
-                                    user = new User(uid, email.trim(), "Người dùng RentHub", "", User.ROLE_TENANT, "");
-                                    firestore.collection("users").document(uid).set(user);
-                                } else {
+                                    user = User.fromDocumentSnapshot(documentSnapshot);
+                                    if (user == null) {
+                                        callback.onError("Không thể đọc dữ liệu hồ sơ tài khoản. Vui lòng thử lại sau.");
+                                        return;
+                                    }
                                     if (user.getUserId() == null || user.getUserId().trim().isEmpty()) {
                                         user.setUserId(uid);
                                     }
                                     if (user.getRole() == null || user.getRole().trim().isEmpty()) {
                                         user.setRole(User.ROLE_TENANT);
                                     }
+                                } else {
+                                    user = new User(uid, email.trim(), "Người dùng RentHub", "", User.ROLE_TENANT, "");
+                                    firestore.collection("users").document(uid).set(user);
                                 }
                                 if ("BANNED".equalsIgnoreCase(user.getStatus())) {
                                     logout();
@@ -129,16 +131,16 @@ public class AuthRepositoryImpl implements AuthRepository {
                             .addOnSuccessListener(doc -> {
                                 User user;
                                 if (doc.exists()) {
-                                    user = doc.toObject(User.class);
+                                    user = User.fromDocumentSnapshot(doc);
                                     if (user == null) {
-                                        user = new User(uid, email, name, "", User.ROLE_TENANT, photo);
-                                    } else {
-                                        if (user.getUserId() == null || user.getUserId().trim().isEmpty()) {
-                                            user.setUserId(uid);
-                                        }
-                                        if (user.getRole() == null || user.getRole().trim().isEmpty()) {
-                                            user.setRole(User.ROLE_TENANT);
-                                        }
+                                        callback.onError("Không thể đọc dữ liệu hồ sơ Google. Vui lòng thử lại sau.");
+                                        return;
+                                    }
+                                    if (user.getUserId() == null || user.getUserId().trim().isEmpty()) {
+                                        user.setUserId(uid);
+                                    }
+                                    if (user.getRole() == null || user.getRole().trim().isEmpty()) {
+                                        user.setRole(User.ROLE_TENANT);
                                     }
                                 } else {
                                     user = new User(uid, email, name, "", User.ROLE_TENANT, photo);

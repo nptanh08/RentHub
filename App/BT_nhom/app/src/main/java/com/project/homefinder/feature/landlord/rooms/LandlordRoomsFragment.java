@@ -19,6 +19,8 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.Navigation;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.google.android.material.button.MaterialButton;
 import com.project.homefinder.R;
@@ -33,6 +35,10 @@ import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
 public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRoomsAdapter.OnRoomActionListener {
+
+    public static final String ARG_PREFILL_RENTAL_ROOM_ID = "arg_prefill_rental_room_id";
+    public static final String ARG_PREFILL_TENANT_NAME = "arg_prefill_tenant_name";
+    public static final String ARG_PREFILL_TENANT_PHONE = "arg_prefill_tenant_phone";
 
     private FragmentLandlordRoomsBinding binding;
     private LandlordRoomsViewModel viewModel;
@@ -59,6 +65,10 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
         adapter = new LandlordGroupedRoomsAdapter();
         adapter.setOnRoomActionListener(this);
         binding.rvLandlordRooms.setLayoutManager(new LinearLayoutManager(requireContext()));
+        RecyclerView.ItemAnimator itemAnimator = binding.rvLandlordRooms.getItemAnimator();
+        if (itemAnimator instanceof SimpleItemAnimator) {
+            ((SimpleItemAnimator) itemAnimator).setSupportsChangeAnimations(false);
+        }
         binding.rvLandlordRooms.setAdapter(adapter);
 
         // 2. Ô Tìm Kiếm Nhanh
@@ -83,6 +93,7 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
 
         // 3. Các Nút Header
         binding.btnHeaderSearch.setOnClickListener(v -> {
+            binding.appBarLayout.setExpanded(true, true);
             binding.etSearchRooms.requestFocus();
             Toast.makeText(requireContext(), "Nhập số phòng hoặc địa chỉ để tìm kiếm", Toast.LENGTH_SHORT).show();
         });
@@ -101,6 +112,14 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
         binding.chipFilterAvailable.setOnClickListener(v -> viewModel.setFilter(LandlordRoomsViewModel.FILTER_AVAILABLE));
         binding.chipFilterRented.setOnClickListener(v -> viewModel.setFilter(LandlordRoomsViewModel.FILTER_RENTED));
         binding.chipFilterExpiring.setOnClickListener(v -> viewModel.setFilter(LandlordRoomsViewModel.FILTER_EXPIRING));
+        View.OnClickListener openReportedDialog = v -> LandlordReportedListingsDialog.show(
+                requireContext(),
+                viewModel.reportedListings.getValue(),
+                viewModel.getAllCachedRooms(),
+                this::onEditListing
+        );
+        binding.chipFilterReported.setOnClickListener(openReportedDialog);
+        binding.cardReportWarningBanner.setOnClickListener(openReportedDialog);
 
         // 5. Nút "Xem theo nhà ▾"
         binding.btnViewByBuilding.setOnClickListener(v -> showFilterBuildingDialog());
@@ -119,6 +138,10 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
                 adapter.setData(rooms);
                 binding.layoutEmptyState.setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);
                 binding.rvLandlordRooms.setVisibility(rooms.isEmpty() ? View.GONE : View.VISIBLE);
+                if (rooms.isEmpty()) {
+                    binding.appBarLayout.setExpanded(true, false);
+                }
+                maybeOpenPrefilledRentalSheet(rooms);
             }
         });
 
@@ -149,13 +172,41 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
             binding.chipFilterExpiring.setText(getString(R.string.landlord_filter_expiring_format, e));
         });
 
+        viewModel.reportedCount.observe(getViewLifecycleOwner(), reported -> {
+            int activeCount = reported != null ? reported : 0;
+            binding.chipFilterReported.setText("Bị báo cáo (" + activeCount + ")");
+            if (activeCount > 0) {
+                int red = ContextCompat.getColor(requireContext(), R.color.favorite_red);
+                binding.chipFilterReported.setBackgroundTintList(ColorStateList.valueOf(android.graphics.Color.parseColor("#FFEBEE")));
+                binding.chipFilterReported.setTextColor(red);
+                binding.chipFilterReported.setIconTint(ColorStateList.valueOf(red));
+
+                binding.cardReportWarningBanner.setVisibility(View.VISIBLE);
+                binding.tvReportWarningTitle.setText("⚠️ Bạn có " + activeCount + " báo cáo vi phạm / cảnh cáo cần xử lý");
+            } else {
+                int neutralText = ContextCompat.getColor(requireContext(), R.color.text_secondary);
+                binding.chipFilterReported.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.surface_container)));
+                binding.chipFilterReported.setTextColor(neutralText);
+                binding.chipFilterReported.setIconTint(ColorStateList.valueOf(neutralText));
+
+                binding.cardReportWarningBanner.setVisibility(View.GONE);
+            }
+        });
+
+        viewModel.activeReportReasonMap.observe(getViewLifecycleOwner(), warningMap -> {
+            if (adapter != null) {
+                adapter.setActiveReportWarnings(warningMap);
+            }
+        });
+
         // Kiểu dáng chip đang chọn
         viewModel.currentFilter.observe(getViewLifecycleOwner(), this::updateFilterChipsUi);
 
-        // Thông báo Toast
+        // Thông báo Toast (consume để không hiện lại khi xoay máy / back stack)
         viewModel.toastMessage.observe(getViewLifecycleOwner(), msg -> {
             if (msg != null && !msg.isEmpty()) {
                 Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
+                viewModel.consumeToastMessage();
             }
         });
     }
@@ -196,8 +247,9 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
         });
 
         binding.navTabMyRooms.setOnClickListener(v -> {
-            // Đang ở màn hình Phòng trọ
-            binding.nestedScrollView.smoothScrollTo(0, 0);
+            // Đang ở màn hình Phòng trọ -> cuộn lên đầu danh sách và bung lại thanh tìm kiếm
+            binding.rvLandlordRooms.smoothScrollToPosition(0);
+            binding.appBarLayout.setExpanded(true, true);
         });
 
         binding.navTabAppointments.setOnClickListener(v -> {
@@ -215,6 +267,7 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
 
     @Override
     public void onRoomClick(Room room) {
+        if (room == null) return;
         RentHubDialog.builder(requireContext())
                 .setTheme(RentHubDialog.THEME_PRIMARY)
                 .setIcon("🏠")
@@ -244,7 +297,9 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
             NavController navController = Navigation.findNavController(requireView());
             navController.navigate(R.id.action_rooms_to_post_room, args);
         } catch (Exception e) {
-            Toast.makeText(requireContext(), "Không thể mở form chỉnh sửa phòng", Toast.LENGTH_SHORT).show();
+            if (getContext() != null) {
+                Toast.makeText(getContext(), "Không thể mở form chỉnh sửa phòng", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -265,7 +320,9 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
             NavController navController = Navigation.findNavController(requireView());
             navController.navigate(R.id.action_rooms_to_room_detail, args);
         } catch (Exception e) {
-            Toast.makeText(requireContext(), "Không thể mở chi tiết tin đăng", Toast.LENGTH_SHORT).show();
+            if (getContext() != null) {
+                Toast.makeText(getContext(), "Không thể mở chi tiết tin đăng", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -341,6 +398,7 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
 
     @Override
     public void onPublishNow(Room room) {
+        if (room == null) return;
         RentHubDialog.builder(requireContext())
                 .setTheme(RentHubDialog.THEME_PRIMARY)
                 .setIcon("📢")
@@ -355,10 +413,41 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
                 .show();
     }
 
+    private void maybeOpenPrefilledRentalSheet(List<Room> rooms) {
+        Bundle args = getArguments();
+        if (args == null || !args.containsKey(ARG_PREFILL_RENTAL_ROOM_ID) || rooms == null || rooms.isEmpty()) {
+            return;
+        }
+        String targetRoomId = args.getString(ARG_PREFILL_RENTAL_ROOM_ID);
+        String tenantName = args.getString(ARG_PREFILL_TENANT_NAME);
+        String tenantPhone = args.getString(ARG_PREFILL_TENANT_PHONE);
+        if (targetRoomId == null || targetRoomId.trim().isEmpty()) {
+            args.remove(ARG_PREFILL_RENTAL_ROOM_ID);
+            return;
+        }
+        for (Room r : rooms) {
+            if (r != null && targetRoomId.trim().equals(r.getId())) {
+                args.remove(ARG_PREFILL_RENTAL_ROOM_ID);
+                args.remove(ARG_PREFILL_TENANT_NAME);
+                args.remove(ARG_PREFILL_TENANT_PHONE);
+                if ("RENTED".equalsIgnoreCase(r.getStatus())) {
+                    Toast.makeText(requireContext(), "Phòng " + (r.getRoomCode() != null ? r.getRoomCode() : "") + " đã được cho thuê rồi.", Toast.LENGTH_SHORT).show();
+                } else {
+                    openConfirmRentalSheet(r, tenantName, tenantPhone);
+                }
+                return;
+            }
+        }
+    }
+
     @Override
     public void onConfirmRental(Room room) {
-        if (room == null) return;
-        LandlordConfirmRentalBottomSheet bottomSheet = LandlordConfirmRentalBottomSheet.newInstance(room);
+        openConfirmRentalSheet(room, null, null);
+    }
+
+    private void openConfirmRentalSheet(Room room, String prefillTenantName, String prefillTenantPhone) {
+        if (room == null || !isAdded()) return;
+        LandlordConfirmRentalBottomSheet bottomSheet = LandlordConfirmRentalBottomSheet.newInstance(room, prefillTenantName, prefillTenantPhone);
         bottomSheet.setOnRentalConfirmedListener((targetRoom, tenantName, tenantPhone, leaseEndDate, deposit) -> {
             viewModel.confirmRental(targetRoom, tenantName, tenantPhone, leaseEndDate, deposit);
             com.project.homefinder.core.util.NotificationHelper.addNotification(

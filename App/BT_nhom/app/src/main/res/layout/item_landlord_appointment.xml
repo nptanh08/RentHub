@@ -422,6 +422,19 @@
                 android:textStyle="italic" />
         </LinearLayout>
 
+        <!-- Banner hiển thị lý do hủy / yêu cầu hủy đang chờ xác nhận -->
+        <TextView
+            android:id="@+id/tvCancelReasonBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_accent"
+            android:backgroundTint="#FFF3E0"
+            android:padding="10dp"
+            android:textColor="#BF360C"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <!-- 6. Thanh liên hệ nhanh (Gọi / Nhắn trao đổi) -->
         <LinearLayout
             android:id="@+id/layoutContactStrip"

@@ -6,6 +6,8 @@ import com.project.homefinder.core.data.repository.AuthRepository;
 import com.project.homefinder.core.data.repository.AuthRepositoryImpl;
 import com.project.homefinder.core.data.repository.MarketRepository;
 import com.project.homefinder.core.data.repository.MarketRepositoryImpl;
+import com.project.homefinder.core.data.repository.ReportRepository;
+import com.project.homefinder.core.data.repository.ReportRepositoryImpl;
 import com.project.homefinder.core.data.repository.RoomRepository;
 import com.project.homefinder.core.data.repository.RoomRepositoryImpl;
 
@@ -35,4 +37,8 @@ public abstract class RepositoryModule {
     @Binds
     @Singleton
     public abstract MarketRepository bindMarketRepository(MarketRepositoryImpl impl);
+
+    @Binds
+    @Singleton
+    public abstract ReportRepository bindReportRepository(ReportRepositoryImpl impl);
 }

@@ -87,6 +87,21 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
             }
 
             @Override
+            public void onRequestCancelClick(Appointment appointment) {
+                showRequestCancelConfirmedDialog(appointment);
+            }
+
+            @Override
+            public void onApproveCancelRequestClick(Appointment appointment) {
+                showApproveCancelRequestDialog(appointment);
+            }
+
+            @Override
+            public void onRejectCancelRequestClick(Appointment appointment) {
+                showRejectOrWithdrawCancelRequestDialog(appointment);
+            }
+
+            @Override
             public void onCallClick(Appointment appointment) {
                 makePhoneCall(appointment.getLandlordPhone());
             }
@@ -99,6 +114,11 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
             @Override
             public void onDetailClick(Appointment appointment) {
                 showAppointmentDetailDialog(appointment);
+            }
+
+            @Override
+            public void onReviewRoomClick(Appointment appointment) {
+                openRoomDetail(appointment, true);
             }
         });
     }
@@ -161,6 +181,7 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
 
         viewModel.appointments.observe(getViewLifecycleOwner(), list -> {
             if (list == null || list.isEmpty()) {
+                adapter.setData(null);
                 binding.rvAppointments.setVisibility(View.GONE);
                 binding.layoutEmptyState.setVisibility(View.VISIBLE);
                 updateEmptyStateMessage(viewModel.activeTab.getValue());
@@ -183,6 +204,23 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
 
         viewModel.cancelledCount.observe(getViewLifecycleOwner(), count -> {
             binding.tvTabCancelledBadge.setText(String.valueOf(count));
+        });
+
+        viewModel.errorMessage.observe(getViewLifecycleOwner(), error -> {
+            if (error != null && !error.trim().isEmpty()) {
+                showToast(error);
+                viewModel.consumeErrorMessage();
+            }
+        });
+
+        viewModel.successMessage.observe(getViewLifecycleOwner(), msg -> {
+            if (msg != null && !msg.trim().isEmpty()) {
+                showToast(msg);
+                if (binding != null && isAdded() && getContext() != null) {
+                    com.project.homefinder.core.util.NotificationHelper.updateBadgeDot(requireContext(), binding.viewNotificationDot);
+                }
+                viewModel.consumeSuccessMessage();
+            }
         });
 
         viewModel.loadAppointments();
@@ -249,27 +287,11 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
                 .addInfoRow("Thời gian", appointment.getDateTimeFormatted())
                 .setSecondaryButton("Giữ lịch", null)
                 .setPrimaryButton("Hủy lịch hẹn", dialog -> {
-                    String id = appointment.getId() != null ? appointment.getId() : appointment.getBookingCode();
-                    viewModel.cancelAppointment(id);
-                    if (isAdded() && getContext() != null) {
-                        com.project.homefinder.core.util.NotificationHelper.addNotification(
-                                requireContext(),
-                                "📅 Đã hủy lịch hẹn " + shortCode,
-                                "Bạn đã hủy lịch hẹn xem phòng tại '" + appointment.getRoomTitle() + "'."
-                        );
-                        com.project.homefinder.core.util.NotificationHelper.sendRealtimeNotification(
-                                requireContext(),
-                                "LANDLORD",
-                                appointment.getLandlordId(),
-                                "⚠️ Khách hủy lịch hẹn xem phòng",
-                                "Khách " + (appointment.getTenantName() != null ? appointment.getTenantName() : "thuê") + " vừa hủy lịch hẹn xem phòng " + appointment.getRoomTitle() + " (" + appointment.getDateTimeFormatted() + ").",
-                                "appointment"
-                        );
-                        if (binding != null) {
-                            com.project.homefinder.core.util.NotificationHelper.updateBadgeDot(requireContext(), binding.viewNotificationDot);
-                        }
+                    if (appointment.getId() == null || appointment.getId().trim().isEmpty()) {
+                        showToast("Không tìm thấy mã định danh lịch hẹn.");
+                        return;
                     }
-                    showToast("Đã hủy lịch hẹn " + shortCode);
+                    viewModel.cancelAppointment(appointment.getId());
                 })
                 .show();
     }
@@ -289,17 +311,121 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
         navigate(R.id.action_appointments_to_map, bundle);
     }
 
+    private void showRequestCancelConfirmedDialog(Appointment appointment) {
+        if (!isAdded() || getContext() == null || appointment == null) return;
+        String shortCode = RentHubDialog.formatShortCode(appointment.getBookingCode());
+        long now = System.currentTimeMillis();
+
+        // Kiểm tra điều kiện thời gian cho phép hủy (>= 2 giờ trước giờ hẹn)
+        if (!appointment.isWithinCancellationWindow(now)) {
+            RentHubDialog.builder(requireContext())
+                    .setTheme(RentHubDialog.THEME_WARNING)
+                    .setIcon("⏰")
+                    .setTitle("Đã quá thời hạn hủy lịch")
+                    .setSubtitle(appointment.getCancellationWindowViolationMessage(now))
+                    .addInfoRow("Mã lịch hẹn", shortCode, true)
+                    .addInfoRow("Thời gian hẹn", appointment.getDateTimeFormatted())
+                    .setSecondaryButton("Đóng", null)
+                    .setPrimaryButton("📞 Gọi chủ nhà", dialog -> makePhoneCall(appointment.getLandlordPhone()))
+                    .show();
+            return;
+        }
+
+        android.widget.EditText etReason = buildReasonInput("Nhập lý do yêu cầu hủy lịch (tối thiểu 5 ký tự)...");
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_DANGER)
+                .setIcon("🗓️")
+                .setTitle("Yêu cầu hủy lịch đã xác nhận")
+                .setSubtitle("Lịch hẹn đã được chốt. Yêu cầu hủy cần ghi rõ lý do và chờ chủ nhà xác nhận đồng ý.")
+                .addInfoRow("Mã lịch hẹn", shortCode, true)
+                .addInfoRow("Phòng trọ", appointment.getRoomTitle())
+                .addInfoRow("Thời gian", appointment.getDateTimeFormatted())
+                .setNoticeBanner("⏱️ Chỉ hỗ trợ gửi yêu cầu hủy trước giờ hẹn tối thiểu " + Appointment.CANCEL_DEADLINE_HOURS + " giờ.")
+                .setCustomView(etReason)
+                .setAutoDismissPrimary(false)
+                .setSecondaryButton("Giữ lịch", null)
+                .setPrimaryButton("Gửi yêu cầu hủy", dialog -> {
+                    String reason = etReason.getText() != null ? etReason.getText().toString().trim() : "";
+                    if (reason.length() < Appointment.MIN_CANCEL_REASON_LENGTH) {
+                        etReason.setError("Vui lòng nhập lý do hủy tối thiểu " + Appointment.MIN_CANCEL_REASON_LENGTH + " ký tự");
+                        etReason.requestFocus();
+                        return;
+                    }
+                    dialog.dismiss();
+                    viewModel.requestCancelConfirmedAppointment(appointment, reason);
+                })
+                .show();
+    }
+
+    private void showApproveCancelRequestDialog(Appointment appointment) {
+        if (!isAdded() || getContext() == null || appointment == null) return;
+        String shortCode = RentHubDialog.formatShortCode(appointment.getBookingCode());
+        String reason = appointment.getCancelReason();
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_DANGER)
+                .setIcon("✓")
+                .setTitle("Đồng ý hủy lịch hẹn?")
+                .setSubtitle("Chủ nhà đã gửi yêu cầu hủy lịch hẹn này. Khi bạn đồng ý, lịch hẹn sẽ chuyển sang trạng thái Đã hủy.")
+                .addInfoRow("Mã lịch hẹn", shortCode, true)
+                .addInfoRow("Thời gian", appointment.getDateTimeFormatted())
+                .addInfoRow("Lý do từ chủ nhà", reason.isEmpty() ? "Không có" : reason, true)
+                .setSecondaryButton("Quay lại", null)
+                .setPrimaryButton("Đồng ý hủy", dialog -> viewModel.respondToCancelRequest(appointment, true))
+                .show();
+    }
+
+    private void showRejectOrWithdrawCancelRequestDialog(Appointment appointment) {
+        if (!isAdded() || getContext() == null || appointment == null) return;
+        String shortCode = RentHubDialog.formatShortCode(appointment.getBookingCode());
+        boolean isWithdraw = appointment.isCancelRequestedBy(Appointment.ROLE_TENANT);
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_PRIMARY)
+                .setIcon("🔄")
+                .setTitle(isWithdraw ? "Rút lại yêu cầu hủy?" : "Từ chối hủy & giữ lịch hẹn?")
+                .setSubtitle(isWithdraw
+                        ? "Bạn muốn rút lại yêu cầu hủy và tiếp tục giữ lịch hẹn đã xác nhận này?"
+                        : "Bạn muốn từ chối yêu cầu hủy của chủ nhà và giữ nguyên buổi hẹn xem phòng này?")
+                .addInfoRow("Mã lịch hẹn", shortCode, true)
+                .addInfoRow("Thời gian", appointment.getDateTimeFormatted())
+                .setSecondaryButton("Đóng", null)
+                .setPrimaryButton(isWithdraw ? "Rút yêu cầu" : "Giữ lịch hẹn",
+                        dialog -> viewModel.respondToCancelRequest(appointment, false))
+                .show();
+    }
+
+    private android.widget.EditText buildReasonInput(String hint) {
+        android.widget.EditText et = new android.widget.EditText(requireContext());
+        et.setHint(hint);
+        et.setMinLines(2);
+        et.setMaxLines(4);
+        et.setTextSize(13f);
+        et.setTextColor(ContextCompat.getColor(requireContext(), R.color.on_surface));
+        et.setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint));
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        et.setPadding(pad, pad, pad, pad);
+        et.setBackgroundResource(R.drawable.bg_pill_search_tag);
+        return et;
+    }
+
     private void showAppointmentDetailDialog(Appointment appointment) {
         if (!isAdded() || getContext() == null) return;
         String note = (appointment.getNote() != null && !appointment.getNote().isEmpty())
                 ? appointment.getNote()
                 : "Không có ghi chú thêm";
-        boolean isConfirmed = "confirmed".equalsIgnoreCase(appointment.getStatus());
-        boolean isCancelled = "cancelled".equalsIgnoreCase(appointment.getStatus());
-        String statusText = isConfirmed ? "Đã xác nhận ✓" : (isCancelled ? "Đã hủy" : "Đang chờ duyệt");
+        boolean isConfirmed = Appointment.STATUS_CONFIRMED.equalsIgnoreCase(appointment.getStatus());
+        boolean isCompleted = Appointment.STATUS_COMPLETED.equalsIgnoreCase(appointment.getStatus());
+        boolean isCancelRequested = Appointment.STATUS_CANCEL_REQUESTED.equalsIgnoreCase(appointment.getStatus());
+        boolean isCancelled = Appointment.STATUS_CANCELLED.equalsIgnoreCase(appointment.getStatus());
+        String statusText = isCompleted ? "Đã hoàn thành xem phòng ✓"
+                : (isConfirmed ? "Đã xác nhận ✓"
+                : (isCancelRequested ? "Chờ xác nhận hủy ⏳"
+                : (isCancelled ? "Đã hủy" : "Đang chờ duyệt")));
 
-        RentHubDialog.builder(requireContext())
-                .setTheme(isConfirmed ? RentHubDialog.THEME_SUCCESS : RentHubDialog.THEME_PRIMARY)
+        RentHubDialog.Builder builder = RentHubDialog.builder(requireContext())
+                .setTheme((isConfirmed || isCompleted) ? RentHubDialog.THEME_SUCCESS : (isCancelRequested ? RentHubDialog.THEME_WARNING : RentHubDialog.THEME_PRIMARY))
                 .setIcon("📅")
                 .setTitle("Chi tiết lịch hẹn")
                 .setSubtitle("Thông tin chi tiết buổi hẹn xem phòng trực tiếp cùng chủ trọ.")
@@ -308,38 +434,65 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
                 .addInfoRow("Phòng trọ", appointment.getRoomTitle())
                 .addInfoRow("Thời gian", appointment.getDateTimeFormatted())
                 .addInfoRow("Chủ nhà", appointment.getLandlordName() + " • " + appointment.getLandlordPhone())
-                .addInfoRow("Ghi chú", note)
-                .setSecondaryButton("Đóng", null)
+                .addInfoRow("Ghi chú", note);
+
+        if (!appointment.getCancelReason().isEmpty()) {
+            builder.addInfoRow("Lý do hủy", appointment.getCancelReason(), true);
+        }
+
+        builder.setSecondaryButton("Đóng", null)
                 .setPrimaryButton("📞 Gọi chủ nhà", dialog -> makePhoneCall(appointment.getLandlordPhone()))
                 .show();
     }
 
+    private final com.project.homefinder.core.util.NotificationHelper.OnNotificationReceivedListener realtimeNotifListener =
+            (item, isLandlord) -> {
+                if (!isLandlord && isAdded() && getActivity() != null) {
+                    getActivity().runOnUiThread(() -> {
+                        if (isAdded() && getContext() != null && binding != null) {
+                            com.project.homefinder.core.util.NotificationHelper.updateBadgeDot(requireContext(), binding.viewNotificationDot);
+                        }
+                    });
+                }
+            };
+
     @Override
     public void onResume() {
         super.onResume();
+        com.project.homefinder.core.util.NotificationHelper.registerNotificationListener(realtimeNotifListener);
         if (isAdded() && getContext() != null && binding != null) {
             com.project.homefinder.core.util.NotificationHelper.updateBadgeDot(requireContext(), binding.viewNotificationDot);
         }
-        if (viewModel != null) {
+        if (!isRedirecting && viewModel != null) {
             viewModel.loadAppointments();
         }
     }
 
+    @Override
+    public void onPause() {
+        com.project.homefinder.core.util.NotificationHelper.unregisterNotificationListener(realtimeNotifListener);
+        super.onPause();
+    }
+
     private void openRoomDetail(Appointment appointment) {
+        openRoomDetail(appointment, false);
+    }
+
+    private void openRoomDetail(Appointment appointment, boolean openReviewDialog) {
         roomRepository.getAllRooms(new RoomRepository.Callback<List<Room>>() {
             @Override
             public void onSuccess(List<Room> result) {
-                navigateToRoomDetail(appointment, result);
+                navigateToRoomDetail(appointment, result, openReviewDialog);
             }
 
             @Override
             public void onError(String errorMessage) {
-                navigateToRoomDetail(appointment, null);
+                navigateToRoomDetail(appointment, null, openReviewDialog);
             }
         });
     }
 
-    private void navigateToRoomDetail(Appointment appointment, List<Room> rooms) {
+    private void navigateToRoomDetail(Appointment appointment, List<Room> rooms, boolean openReviewDialog) {
         if (!isAdded() || getView() == null) return;
         Room targetRoom = null;
         if (rooms != null) {
@@ -363,6 +516,9 @@ public class AppointmentsFragment extends BaseFragment<FragmentAppointmentsBindi
 
         Bundle bundle = new Bundle();
         bundle.putSerializable(RoomDetailFragment.ARG_ROOM, targetRoom);
+        if (openReviewDialog) {
+            bundle.putBoolean(RoomDetailFragment.ARG_OPEN_REVIEW, true);
+        }
         navigate(R.id.action_appointments_to_room_detail, bundle);
     }
 

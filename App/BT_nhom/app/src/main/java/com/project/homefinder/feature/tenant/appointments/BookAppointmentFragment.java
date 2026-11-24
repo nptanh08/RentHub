@@ -347,6 +347,14 @@ public class BookAppointmentFragment extends BaseFragment<FragmentBookAppointmen
             showToast("Phòng này chưa có thông tin chủ trọ hợp lệ");
             return;
         }
+        if (tenantId.equals(landlordId)) {
+            showToast("Bạn không thể tự đặt lịch xem phòng của chính mình");
+            return;
+        }
+        if (com.project.homefinder.feature.auth.login.LoginFragment.isLandlordUser(currentUser)) {
+            showToast("Tài khoản Chủ trọ không thể đặt lịch xem phòng");
+            return;
+        }
 
         Appointment appointment = new Appointment();
         appointment.setTenantId(tenantId);
@@ -371,6 +379,7 @@ public class BookAppointmentFragment extends BaseFragment<FragmentBookAppointmen
         appointment.setAppointmentDate(selectedDate);
         appointment.setAppointmentTime(selectedTime);
         appointment.setDateTimeFormatted(selectedTime + " - " + selectedDate);
+        appointment.setAppointmentTimestamp(appointment.resolveAppointmentTimestampMillis());
         appointment.setCountdownBadge("Mới đặt");
         appointment.setNote(note);
         appointment.setStatus(Appointment.STATUS_PENDING);

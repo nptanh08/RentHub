@@ -1,127 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardBuildingHeader"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="12dp"
-    android:layout_marginBottom="6dp"
-    app:cardBackgroundColor="@color/surface_container"
-    app:cardCornerRadius="14dp"
-    app:cardElevation="0dp"
-    app:strokeColor="@color/outline_variant"
-    app:strokeWidth="1dp">
+    android:background="@drawable/bg_building_header_top"
+    android:importantForAutofill="noExcludeDescendants"
+    android:orientation="vertical"
+    android:paddingHorizontal="14dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="10dp">
 
+    <!-- Hàng 1: Icon Tòa nhà, Tên Bài Đăng & Nút "+ Thêm căn" -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_circle_icon"
+            android:backgroundTint="@color/primary_fixed">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_apartment"
+                app:tint="@color/primary" />
+        </FrameLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-            <FrameLayout
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/bg_circle_icon"
-                android:backgroundTint="@color/primary_fixed">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_apartment"
-                    app:tint="@color/primary" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvBuildingName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-medium"
-                    android:maxLines="1"
-                    android:text="Tòa nhà: Ngõ 124 Vĩnh Tuy"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBuildingAddress"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Ngõ 124 Vĩnh Tuy, Q. Hai Bà Trưng • Gần HUBT ~250m"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAddRoomToBuilding"
-                style="@style/Widget.Material3.Button.TonalButton"
+            <TextView
+                android:id="@+id/tvBuildingTitle"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginStart="6dp"
-                android:backgroundTint="@color/primary"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="10dp"
-                android:text="+ Thêm căn"
-                android:textColor="@color/white"
-                android:textSize="11sp"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
                 android:textStyle="bold"
-                app:cornerRadius="8dp"
-                app:icon="@drawable/ic_add_home"
-                app:iconPadding="4dp"
-                app:iconSize="14dp"
-                app:iconTint="@color/white" />
-        </LinearLayout>
-
-        <!-- Thanh thống kê số phòng trong tòa -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+                tools:text="Nhà trọ khép kín ngõ 124 Vĩnh Tuy" />
 
             <TextView
-                android:id="@+id/tvBuildingStats"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Đang quản lý 3 phòng • 2 phòng trống • 1 đã thuê"
-                android:textColor="@color/primary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
+                android:id="@+id/tvBuildingAddress"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_badge_pill"
-                android:backgroundTint="@color/primary_fixed"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="1dp"
-                android:text="Cùng tòa nhà"
-                android:textColor="@color/primary"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                tools:text="Ngõ 124 Vĩnh Tuy, Q. Hai Bà Trưng • Gần HUBT ~250m" />
         </LinearLayout>
 
+        <!-- Nút "+ Thêm căn" cho Tòa Nhà này -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAddUnitToBuilding"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="@color/primary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="+ Thêm căn"
+            android:textColor="@color/white"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:cornerRadius="8dp"
+            app:icon="@drawable/ic_add_home"
+            app:iconPadding="4dp"
+            app:iconSize="14dp"
+            app:iconTint="@color/white" />
     </LinearLayout>
 
-</com.google.android.material.card.MaterialCardView>
+    <!-- Hàng 2: Khoảng Giá và Thống Kê Số Căn Trong Cơ Sở -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
+        <TextView
+            android:id="@+id/tvBuildingPriceRange"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            tools:text="Khoảng giá: 3.0 - 3.5 tr/tháng" />
+
+        <TextView
+            android:id="@+id/tvBuildingStatsBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_badge_pill"
+            android:backgroundTint="@color/primary_fixed"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            tools:text="Đang có 2 căn trống / 3 căn" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,34 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:background="@color/background"
+    android:orientation="vertical">
 
-    <!-- Toàn bộ Nội dung cuộn chính -->
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/nestedScrollView"
+    <!-- 1. Header Cố Định / Trên Cùng (Nằm ngoài AppBarLayout để thanh tìm kiếm bên dưới cuộn ẩn/hiện được) -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true"
-        android:overScrollMode="never"
-        android:paddingBottom="72dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <!-- 1. Header Cố Định / Trên Cùng -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:background="@color/surface"
-                android:elevation="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="16dp">
+        android:layout_height="56dp"
+        android:background="@color/surface"
+        android:elevation="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
 
                 <!-- Logo & Tên Màn Hình -->
                 <ImageView
@@ -104,17 +91,36 @@
                         android:src="@drawable/ic_person"
                         app:tint="@color/white" />
                 </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
+    </LinearLayout>
 
-            <!-- 2. Sticky Search & Filter Control Bar -->
+    <!-- CoordinatorLayout quản lý AppBarLayout (Tìm kiếm + Chip cuộn) + RecyclerView + FAB + BottomNav -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/appBarLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/background"
+            app:elevation="0dp">
+
+            <!-- 2. Sticky Search & Filter Control Bar (Cuộn ẩn/hiện mượt với RecyclerView) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@color/surface"
                 android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="10dp">
+                app:layout_scrollFlags="scroll|enterAlways|snap">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/surface"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="10dp">
 
                 <!-- Search Input Box -->
                 <LinearLayout
@@ -142,6 +148,7 @@
                         android:background="@null"
                         android:hint="@string/landlord_rooms_search_hint"
                         android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
                         android:inputType="text"
                         android:textColor="@color/text_primary"
                         android:textColorHint="@color/text_hint"
@@ -236,6 +243,7 @@
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="32dp"
+                            android:layout_marginEnd="6dp"
                             android:backgroundTint="@color/secondary_fixed"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
@@ -247,8 +255,85 @@
                             app:icon="@drawable/ic_schedule"
                             app:iconSize="14dp"
                             app:iconTint="@color/on_secondary_fixed" />
+
+                        <!-- Chip 5: Tin bị báo cáo (0) -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chipFilterReported"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:backgroundTint="#FFEBEE"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="Bị báo cáo (0)"
+                            android:textColor="@color/favorite_red"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="16dp"
+                            app:icon="@drawable/ic_report_flag"
+                            app:iconSize="14dp"
+                            app:iconTint="@color/favorite_red" />
                     </LinearLayout>
                 </HorizontalScrollView>
+
+                <!-- Banner cảnh báo nổi Realtime khi có tin đang bị báo cáo / cảnh cáo / tạm ẩn -->
+                <LinearLayout
+                    android:id="@+id/cardReportWarningBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_pill_search_tag"
+                    android:backgroundTint="#FFEBEE"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="10dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_report_flag"
+                        app:tint="@color/favorite_red" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvReportWarningTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="⚠️ Có tin phòng bị báo cáo cần kiểm tra"
+                            android:textColor="@color/favorite_red"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvReportWarningSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Bấm để xem chi tiết phản ánh và sửa tin khắc phục ngay →"
+                            android:textColor="#B71C1C"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="@color/favorite_red" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 3. Summary Stats Strip -->
@@ -289,57 +374,66 @@
                     android:textColor="@color/primary"
                     android:textSize="12sp" />
             </LinearLayout>
-
-            <!-- 4. Danh Sách Phòng Của Tôi (RecyclerView) -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvLandlordRooms"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="16dp"
-                tools:itemCount="4"
-                tools:listitem="@layout/item_landlord_room" />
-
-            <!-- Khung Trống (Khi tìm kiếm không có kết quả) -->
-            <LinearLayout
-                android:id="@+id/layoutEmptyState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="32dp"
-                android:visibility="gone"
-                tools:visibility="gone">
-
-                <ImageView
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_door_open"
-                    app:tint="@color/text_hint" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Không tìm thấy phòng phù hợp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Thử tìm theo số phòng khác hoặc đổi bộ lọc"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- 4. Danh Sách Phòng Của Tôi (RecyclerView tái sử dụng ViewHolder chuẩn, KHÔNG bọc NestedScrollView) -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="64dp"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvLandlordRooms"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:importantForAutofill="noExcludeDescendants"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="88dp"
+            tools:itemCount="4"
+            tools:listitem="@layout/item_landlord_unit_row" />
+
+        <!-- Khung Trống (Khi tìm kiếm không có kết quả) -->
+        <LinearLayout
+            android:id="@+id/layoutEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone"
+            tools:visibility="gone">
+
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_door_open"
+                app:tint="@color/text_hint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Không tìm thấy phòng phù hợp"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Thử tìm theo số phòng khác hoặc đổi bộ lọc"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+    </FrameLayout>
 
     <!-- 5. Floating Action Button (FAB Đăng phòng mới) -->
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
@@ -519,4 +613,6 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+</LinearLayout>

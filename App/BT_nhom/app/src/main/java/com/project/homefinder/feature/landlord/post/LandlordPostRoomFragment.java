@@ -228,11 +228,23 @@ public class LandlordPostRoomFragment extends Fragment {
         if (editRoom.getDescription() != null) {
             binding.etDescription.setText(editRoom.getDescription());
         }
-        if (editRoom.getImageUrl() != null && !editRoom.getImageUrl().isEmpty()) {
-            binding.cardPhoto1.setVisibility(View.VISIBLE);
-            binding.tvPhotoCounter.setText("1/6 ảnh");
-            Glide.with(this).load(editRoom.getImageUrl()).centerCrop().into(binding.ivPhoto1);
+        selectedPhotoUris.clear();
+        List<String> existingGallery = editRoom.getResolvedImages();
+        for (String imgStr : existingGallery) {
+            if (imgStr == null || imgStr.trim().isEmpty()) continue;
+            String trimmed = imgStr.trim();
+            if (CloudinaryHelper.isRemoteUrl(trimmed)) {
+                selectedPhotoUris.add(Uri.parse(trimmed));
+            } else if (trimmed.startsWith("file://") && !trimmed.startsWith("file:///android_asset/")) {
+                try {
+                    String path = Uri.parse(trimmed).getPath();
+                    if (path != null && new File(path).exists()) {
+                        selectedPhotoUris.add(Uri.parse(trimmed));
+                    }
+                } catch (Exception ignored) {}
+            }
         }
+        updatePhotoCards();
         if (editRoom.getDistanceInfo() != null) {
             binding.tvUniversityDist.setText(editRoom.getDistanceInfo());
         }
@@ -507,17 +519,10 @@ public class LandlordPostRoomFragment extends Fragment {
             // Lọc các URI ảnh đã chọn (cả file:// nội bộ lẫn content://)
             List<Uri> photosToUpload = new ArrayList<>(selectedPhotoUris);
 
-            // Phân loại: ảnh đã là URL công khai http(s) (khi sửa tin) thì giữ nguyên,
+            // Phân loại: ảnh đã là URL công khai http(s) thì giữ nguyên,
             // chỉ upload các ảnh local (file:// / content://) lên Cloudinary.
             List<String> alreadyOnlineUrls = new ArrayList<>();
             List<Uri> localUrisToUpload = new ArrayList<>();
-            if (editRoom != null && editRoom.getImages() != null) {
-                for (String existingUrl : editRoom.getImages()) {
-                    if (CloudinaryHelper.isRemoteUrl(existingUrl) && !alreadyOnlineUrls.contains(existingUrl)) {
-                        alreadyOnlineUrls.add(existingUrl);
-                    }
-                }
-            }
             for (Uri u : photosToUpload) {
                 if (u != null) {
                     String s = u.toString();

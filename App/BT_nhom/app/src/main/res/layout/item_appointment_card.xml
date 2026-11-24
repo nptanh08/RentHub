@@ -304,6 +304,20 @@
                 android:textSize="11sp" />
         </RelativeLayout>
 
+        <!-- Banner hiển thị lý do hủy / yêu cầu hủy đang chờ xác nhận -->
+        <TextView
+            android:id="@+id/tvCancelReasonBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_search_tag"
+            android:backgroundTint="#FFF3E0"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp"
+            android:textColor="#BF360C"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
         <!-- 5. ACTION BUTTONS ROW (2 NÚT HÀNH ĐỘNG) -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -352,6 +366,28 @@
                 app:iconSize="16dp"
                 app:iconTint="@color/white" />
         </LinearLayout>
+
+        <!-- Nút yêu cầu hủy dành riêng cho lịch hẹn đã xác nhận (trong thời hạn cho phép) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRequestCancel"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="8dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="Yêu cầu hủy lịch hẹn"
+            android:textColor="@color/favorite_red"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_close"
+            app:iconGravity="textStart"
+            app:iconSize="15dp"
+            app:iconTint="@color/favorite_red"
+            app:strokeColor="@color/favorite_red"
+            app:strokeWidth="1dp" />
 
     </LinearLayout>
 

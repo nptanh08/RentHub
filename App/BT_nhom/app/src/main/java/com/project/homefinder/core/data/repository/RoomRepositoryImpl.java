@@ -255,11 +255,12 @@ public class RoomRepositoryImpl implements RoomRepository {
                     }
 
                     if (!keyword.isEmpty()) {
-                        boolean matchTitle = r.getTitle() != null && r.getTitle().toLowerCase().contains(keyword);
-                        boolean matchAddress = r.getAddress() != null && r.getAddress().toLowerCase().contains(keyword);
-                        boolean matchDistance = r.getDistanceInfo() != null && r.getDistanceInfo().toLowerCase().contains(keyword);
-                        boolean matchDesc = r.getDescription() != null && r.getDescription().toLowerCase().contains(keyword);
-                        if (!matchTitle && !matchAddress && !matchDistance && !matchDesc) {
+                        boolean matchTitle = com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getTitle(), keyword);
+                        boolean matchAddress = com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getAddress(), keyword);
+                        boolean matchDistance = com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getDistanceInfo(), keyword);
+                        boolean matchDesc = com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getDescription(), keyword);
+                        boolean matchBuilding = com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getBuildingName(), keyword);
+                        if (!matchTitle && !matchAddress && !matchDistance && !matchDesc && !matchBuilding) {
                             continue;
                         }
                     }
@@ -269,7 +270,7 @@ public class RoomRepositoryImpl implements RoomRepository {
                     }
 
                     if (!district.isEmpty() && !"all".equalsIgnoreCase(district)) {
-                        if (r.getAddress() == null || !r.getAddress().toLowerCase().contains(district)) {
+                        if (!com.project.homefinder.core.util.VietnameseTextUtils.containsIgnoreAccent(r.getAddress(), district)) {
                             continue;
                         }
                     }

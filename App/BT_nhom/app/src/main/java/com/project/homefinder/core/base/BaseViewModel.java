@@ -27,7 +27,15 @@ public abstract class BaseViewModel extends ViewModel {
         _errorMessage.postValue(message);
     }
 
+    public void consumeErrorMessage() {
+        _errorMessage.setValue(null);
+    }
+
     public void setSuccessMessage(String message) {
         _successMessage.postValue(message);
+    }
+
+    public void consumeSuccessMessage() {
+        _successMessage.setValue(null);
     }
 }

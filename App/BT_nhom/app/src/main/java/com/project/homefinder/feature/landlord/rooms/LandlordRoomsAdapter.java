@@ -249,6 +249,12 @@ public class LandlordRoomsAdapter extends BaseAdapter<Room, ItemLandlordRoomBind
             binding.tvListingTag.setText("Bị từ chối ❌");
             binding.tvListingTag.setTextColor(ContextCompat.getColor(context, R.color.status_rejected));
             binding.tvListingTag.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.status_rejected_bg)));
+        } else if ("HIDDEN".equalsIgnoreCase(moderation) || "HIDDEN".equalsIgnoreCase(item.getStatus())) {
+            binding.tvStatusLabel.setText(context.getString(R.string.landlord_status_label, "Bị Admin tạm ẩn"));
+            binding.tvStatusLabel.setTextColor(ContextCompat.getColor(context, R.color.status_rejected));
+            binding.tvListingTag.setText("Tạm ẩn vi phạm 🚫");
+            binding.tvListingTag.setTextColor(ContextCompat.getColor(context, R.color.status_rejected));
+            binding.tvListingTag.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.status_rejected_bg)));
         } else if (active) {
             binding.tvStatusLabel.setText(context.getString(R.string.landlord_status_label, context.getString(R.string.landlord_status_available)));
             binding.tvStatusLabel.setTextColor(ContextCompat.getColor(context, R.color.status_available));

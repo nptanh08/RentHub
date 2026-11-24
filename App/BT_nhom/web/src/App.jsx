@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Building2, ShieldCheck, Users, BarChart3, 
   CheckCircle2, XCircle, Search, RefreshCw, Eye, 
@@ -15,6 +15,7 @@ import {
   subscribeUsers,
   approveRoomInFirestore,
   rejectRoomInFirestore,
+  hideRoomInFirestore,
   confirmLandlordGuaranteeInFirestore,
   resolveReportInFirestore,
   toggleBanUserInFirestore
@@ -34,14 +35,21 @@ export default function App() {
 
   // Filter & Search States
   const [roomFilter, setRoomFilter] = useState('ALL');
+  const [reportFilter, setReportFilter] = useState('PENDING'); // PENDING | PROCESSED | ALL
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
   const [userSearch, setUserSearch] = useState('');
   const [selectedRoomModal, setSelectedRoomModal] = useState(null);
   const [rejectModalRoom, setRejectModalRoom] = useState(null);
   const [rejectReasonInput, setRejectReasonInput] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
+  const [processingRoomId, setProcessingRoomId] = useState(null);
+  const [processingReportId, setProcessingReportId] = useState(null);
 
   // 1. KẾT NỐI REALTIME FIREBASE FIRESTORE (ZERO MOCK FALLBACK)
+  const seenReportIdsRef = useRef(new Set());
+  const reportsLoadedOnceRef = useRef(false);
+  const toastTimerRef = useRef(null);
+
   useEffect(() => {
     // Dọn dẹp mọi dữ liệu cache cũ trong localStorage nếu còn tồn tại
     try {
@@ -62,7 +70,23 @@ export default function App() {
     });
 
     const unsubReports = subscribeReports(data => {
-      setReports(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      if (reportsLoadedOnceRef.current) {
+        const newlyAddedPending = list.filter(
+          r => r && r.id && !seenReportIdsRef.current.has(r.id) && (r.status === 'PENDING' || !r.status)
+        );
+        if (newlyAddedPending.length > 0) {
+          const latest = newlyAddedPending[0];
+          const label = latest.roomTitle || latest.roomCode || 'Phòng trọ';
+          showToast(`🚩 Báo cáo vi phạm mới cần xác minh: ${label} (${latest.reportCategory || 'Vi phạm'})`, 5000);
+        }
+      } else {
+        reportsLoadedOnceRef.current = true;
+      }
+      list.forEach(r => {
+        if (r && r.id) seenReportIdsRef.current.add(r.id);
+      });
+      setReports(list);
     });
 
     const unsubUsers = subscribeUsers(data => {
@@ -74,24 +98,49 @@ export default function App() {
       unsubLandlords();
       unsubReports();
       unsubUsers();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
-  const showToast = (msg) => {
+  const showToast = (msg, durationMs = 3500) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), durationMs);
   };
 
   // 1. MODERATION ACTIONS
   const handleApproveRoom = async (roomId) => {
-    const ok = await approveRoomInFirestore(roomId);
-    if (!ok) {
-      showToast("❌ Không thể cập nhật trạng thái phê duyệt lên Firebase Firestore.");
-      return;
+    if (processingRoomId) return;
+    setProcessingRoomId(roomId);
+    try {
+      const ok = await approveRoomInFirestore(roomId);
+      if (!ok) {
+        showToast("❌ Không thể cập nhật trạng thái phê duyệt lên Firebase Firestore.");
+        return;
+      }
+      setRooms(prev => prev.map(r => r.id === roomId ? { ...r, status: 'APPROVED', rejectReason: '' } : r));
+      showToast("✅ Đã phê duyệt / mở lại bài đăng trên Firebase! Tin đã hiển thị công khai trên App Mobile.");
+      if (selectedRoomModal?.id === roomId) setSelectedRoomModal(null);
+    } finally {
+      setProcessingRoomId(null);
     }
-    setRooms(prev => prev.map(r => r.id === roomId ? { ...r, status: 'APPROVED', rejectReason: '' } : r));
-    showToast("✅ Đã phê duyệt phòng trên Firebase! Tin đã hiển thị công khai trên App Mobile.");
-    if (selectedRoomModal?.id === roomId) setSelectedRoomModal(null);
+  };
+
+  const handleHideRoom = async (roomId) => {
+    if (processingRoomId) return;
+    setProcessingRoomId(roomId);
+    try {
+      const ok = await hideRoomInFirestore(roomId);
+      if (!ok) {
+        showToast("❌ Không thể tạm ẩn bài đăng lên Firebase Firestore.");
+        return;
+      }
+      setRooms(prev => prev.map(r => r.id === roomId ? { ...r, status: 'HIDDEN', listingActive: false } : r));
+      showToast("🚫 Đã tạm ẩn bài đăng khỏi ứng dụng khách thuê. Bạn có thể bấm 'Mở Lại Tin' bất cứ lúc nào.");
+      if (selectedRoomModal?.id === roomId) setSelectedRoomModal(null);
+    } finally {
+      setProcessingRoomId(null);
+    }
   };
 
   const handleOpenRejectModal = (room) => {
@@ -150,15 +199,21 @@ export default function App() {
 
   // 3. REPORT ACTIONS (Xử lý Báo cáo tin vi phạm từ sinh viên)
   const handleResolveReport = async (reportId, actionType, note) => {
-    const ok = await resolveReportInFirestore(reportId, actionType, note);
-    if (!ok) {
-      showToast("❌ Lỗi cập nhật xử lý báo cáo lên Firebase Firestore.");
-      return;
+    if (processingReportId) return;
+    setProcessingReportId(reportId);
+    try {
+      const ok = await resolveReportInFirestore(reportId, actionType, note);
+      if (!ok) {
+        showToast("❌ Lỗi cập nhật xử lý báo cáo lên Firebase Firestore.");
+        return;
+      }
+      setReports(prev => prev.map(r => r.id === reportId ? { ...r, status: actionType, adminNotes: note } : r));
+      showToast(actionType === 'HIDDEN_ROOM'
+        ? "🚫 Đã tạm ẩn bài đăng vi phạm trên Firebase."
+        : "✅ Đã xử lý báo cáo vi phạm trên Firebase.");
+    } finally {
+      setProcessingReportId(null);
     }
-    setReports(prev => prev.map(r => r.id === reportId ? { ...r, status: actionType, adminNotes: note } : r));
-    showToast(actionType === 'HIDDEN_ROOM'
-      ? "🚫 Đã tạm ẩn bài đăng vi phạm trên Firebase."
-      : "✅ Đã xử lý báo cáo vi phạm trên Firebase.");
   };
 
   // 4. USER BAN / UNBAN
@@ -249,13 +304,25 @@ export default function App() {
   }, [rooms, users, landlords]);
 
   const formatVnd = (num) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(num) || 0);
+  };
+
+  const getReportTimestampMs = (createdAt) => {
+    if (typeof createdAt === 'number') return createdAt;
+    if (createdAt && typeof createdAt === 'object' && typeof createdAt.seconds === 'number') {
+      return createdAt.seconds * 1000;
+    }
+    if (typeof createdAt === 'string') {
+      const parsed = Date.parse(createdAt);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+    return 0;
   };
 
   // Stats Counters
   const pendingRoomsCount = rooms.filter(r => r.status === 'PENDING_REVIEW').length;
   const pendingLandlordsCount = landlords.filter(l => l.guaranteeStatus === 'PENDING' || l.kycStatus === 'PENDING').length;
-  const pendingReportsCount = reports.filter(r => r.status === 'PENDING').length;
+  const pendingReportsCount = reports.filter(r => r.status === 'PENDING' || !r.status).length;
 
   return (
     <div className="w-screen h-screen flex bg-slate-50 overflow-hidden font-sans">
@@ -487,6 +554,7 @@ export default function App() {
                       <option value="ALL">Tất cả ({rooms.length})</option>
                       <option value="PENDING_REVIEW">Chờ duyệt ({pendingRoomsCount})</option>
                       <option value="APPROVED">Đã duyệt ({rooms.filter(r => r.status === 'APPROVED').length})</option>
+                      <option value="HIDDEN">Đã tạm ẩn ({rooms.filter(r => r.status === 'HIDDEN').length})</option>
                       <option value="REJECTED">Bị từ chối ({rooms.filter(r => r.status === 'REJECTED').length})</option>
                     </select>
                   </div>
@@ -549,6 +617,11 @@ export default function App() {
                                   <XCircle className="w-3 h-3" /> Bị từ chối
                                 </span>
                               )}
+                              {room.status === 'HIDDEN' && (
+                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-white flex items-center gap-1 shadow">
+                                  <EyeOff className="w-3 h-3" /> Đã tạm ẩn
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -589,25 +662,52 @@ export default function App() {
                           {room.status === 'PENDING_REVIEW' ? (
                             <>
                               <button
+                                disabled={processingRoomId === room.id}
                                 onClick={() => handleApproveRoom(room.id)}
-                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
                               >
                                 <Check className="w-4 h-4" /> Phê Duyệt
                               </button>
                               <button
+                                disabled={processingRoomId === room.id}
                                 onClick={() => handleOpenRejectModal(room)}
-                                className="flex-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 border border-rose-200"
+                                className="flex-1 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 border border-rose-200"
                               >
                                 <X className="w-4 h-4" /> Từ Chối
                               </button>
                             </>
+                          ) : (room.status === 'HIDDEN' || room.status === 'REJECTED') ? (
+                            <>
+                              <button
+                                disabled={processingRoomId === room.id}
+                                onClick={() => handleApproveRoom(room.id)}
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
+                              >
+                                <Unlock className="w-4 h-4" /> Mở Lại Tin
+                              </button>
+                              <button
+                                onClick={() => setSelectedRoomModal(room)}
+                                className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1"
+                              >
+                                <Eye className="w-4 h-4" /> Chi Tiết
+                              </button>
+                            </>
                           ) : (
-                            <button
-                              onClick={() => setSelectedRoomModal(room)}
-                              className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
-                            >
-                              <Eye className="w-4 h-4" /> Xem Chi Tiết
-                            </button>
+                            <>
+                              <button
+                                onClick={() => setSelectedRoomModal(room)}
+                                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
+                              >
+                                <Eye className="w-4 h-4" /> Chi Tiết
+                              </button>
+                              <button
+                                disabled={processingRoomId === room.id}
+                                onClick={() => handleHideRoom(room.id)}
+                                className="bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 font-semibold py-2 px-3 rounded-xl text-xs transition border border-rose-200 flex items-center justify-center gap-1"
+                              >
+                                <EyeOff className="w-4 h-4" /> Tạm Ẩn
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -769,110 +869,269 @@ export default function App() {
           {/* VIEW 2: REPORTS & LISTING MODERATION (Xử lý Báo cáo vi phạm từ sinh viên) */}
           {activeTab === 'reports' && (
             <div className="space-y-6">
-              <div className="flex justify-between items-center border-b border-slate-200 pb-4">
+              <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3 border-b border-slate-200 pb-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-800">Danh Sách Báo Cáo Vi Phạm Tin Đăng (Từ Sinh Viên)</h3>
-                  <p className="text-xs text-slate-500">Tiếp nhận và xử lý phản ánh về phòng trọ sai lệch ảnh, tin ảo câu view hoặc báo sai giá</p>
+                  <p className="text-xs text-slate-500">Đối chiếu ảnh & thông tin phòng ngay trên phiếu phản ánh. Xử lý xong phiếu sẽ tự động chuyển sang Lịch sử.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs px-3 py-1 rounded-full bg-rose-100 text-rose-800 font-bold">
-                    {pendingReportsCount} báo cáo đang chờ xử lý
-                  </span>
+                  <button
+                    onClick={() => setReportFilter('PENDING')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      reportFilter === 'PENDING'
+                        ? 'bg-rose-600 text-white shadow-sm'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Chờ xử lý ({pendingReportsCount})
+                  </button>
+                  <button
+                    onClick={() => setReportFilter('PROCESSED')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      reportFilter === 'PROCESSED'
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Lịch sử đã xử lý ({reports.length - pendingReportsCount})
+                  </button>
+                  <button
+                    onClick={() => setReportFilter('ALL')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      reportFilter === 'ALL'
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Tất cả ({reports.length})
+                  </button>
                 </div>
               </div>
 
               <div className="space-y-4">
-                {reports.map(report => (
-                  <div 
-                    key={report.id}
-                    className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 hover:shadow-md transition"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {report.id}
-                          </span>
-                          <h4 className="font-bold text-slate-900 text-sm">{report.roomTitle} ({report.roomCode})</h4>
+                {[...reports]
+                  .sort((a, b) => getReportTimestampMs(b.createdAt) - getReportTimestampMs(a.createdAt))
+                  .filter(r => {
+                    const isPending = r.status === 'PENDING' || !r.status;
+                    if (reportFilter === 'PENDING') return isPending;
+                    if (reportFilter === 'PROCESSED') return !isPending;
+                    return true;
+                  })
+                  .map(report => {
+                    const targetId = (report.targetRoomId || '').trim();
+                    const legacyId = (report.roomId || '').trim();
+                    const linkedRoom = rooms.find(r =>
+                      (targetId && r.id === targetId) ||
+                      (legacyId && r.id === legacyId) ||
+                      (!targetId && !legacyId && report.roomTitle && r.title === report.roomTitle)
+                    );
+                    const isPending = report.status === 'PENDING' || !report.status;
+                    const isHiddenReport = report.status === 'HIDDEN_ROOM' || report.status === 'RESOLVED_HIDDEN';
+                    const isBusyReport = processingReportId === report.id;
+
+                    return (
+                      <div 
+                        key={report.id}
+                        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 hover:shadow-md transition"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                {report.id}
+                              </span>
+                              <h4 className="font-bold text-slate-900 text-sm">
+                                {report.roomTitle} {report.roomCode ? `(${report.roomCode})` : ''}
+                              </h4>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                              Sinh viên phản ánh: <strong className="text-slate-800">{report.reporterName || 'Khách thuê'}</strong>
+                              {report.reporterPhone ? ` (${report.reporterPhone})` : ''} • Chủ trọ: <strong className="text-slate-800">{report.landlordName || 'Chủ trọ'}</strong>
+                            </p>
+                          </div>
+
+                          <div className="shrink-0">
+                            {isPending && (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
+                                <AlertCircle className="w-3.5 h-3.5" /> Chờ xác minh
+                              </span>
+                            )}
+                            {report.status === 'RESOLVED_WARNED' && (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
+                                <ShieldAlert className="w-3.5 h-3.5" /> Đã cảnh cáo chủ trọ
+                              </span>
+                            )}
+                            {isHiddenReport && (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-1">
+                                <EyeOff className="w-3.5 h-3.5" /> Đã tạm ẩn tin vi phạm
+                              </span>
+                            )}
+                            {report.status === 'LANDLORD_FIXED' && (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200 flex items-center gap-1">
+                                <RefreshCw className="w-3.5 h-3.5" /> Chủ trọ đã sửa • Chờ duyệt lại
+                              </span>
+                            )}
+                            {report.status === 'RESOLVED_CLOSED' && (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Đã khắc phục xong
+                              </span>
+                            )}
+                            {report.status === 'DISMISSED' && (
+                              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                                Đã bác bỏ
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <p className="text-xs text-slate-500">
-                          Sinh viên phản ánh: <strong className="text-slate-800">{report.reporterName}</strong> ({report.reporterPhone}) • Chủ trọ: <strong className="text-slate-800">{report.landlordName}</strong>
-                        </p>
-                      </div>
 
-                      <div>
-                        {report.status === 'PENDING' && (
-                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
-                            <AlertCircle className="w-3.5 h-3.5" /> Chờ xem xét
-                          </span>
-                        )}
-                        {report.status === 'RESOLVED_WARNED' && (
-                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã cảnh cáo & sửa đổi
-                          </span>
-                        )}
-                        {report.status === 'HIDDEN_ROOM' && (
-                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-1">
-                            <ShieldAlert className="w-3.5 h-3.5" /> Đã ẩn tin vi phạm
-                          </span>
-                        )}
-                        {report.status === 'DISMISSED' && (
-                          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                            Đã bác bỏ
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                        {/* Khối xem trước ảnh & thông tin tin trọ bị báo cáo để Admin đối chiếu ngay */}
+                        {linkedRoom ? (
+                          <div className="flex flex-col sm:flex-row gap-4 bg-slate-50/90 rounded-xl p-3.5 border border-slate-200/80">
+                            <div className="w-full sm:w-36 h-28 rounded-xl overflow-hidden bg-slate-200 shrink-0 flex items-center justify-center">
+                              {linkedRoom.imageUrl ? (
+                                <img
+                                  src={linkedRoom.imageUrl}
+                                  alt={linkedRoom.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex flex-col items-center text-slate-400 text-[10px] text-center px-2 gap-1">
+                                  <Building2 className="w-6 h-6 text-slate-300" />
+                                  <span>{linkedRoom.hasLocalOnlyImage ? 'Ảnh nội bộ Android' : 'Chưa có ảnh'}</span>
+                                </div>
+                              )}
+                            </div>
 
-                    {/* Nội dung phản ánh */}
-                    <div className="bg-slate-50 rounded-xl p-4 text-xs space-y-2 border border-slate-100">
-                      <p className="text-slate-700 leading-relaxed">
-                        <strong className="text-slate-900">Chi tiết phản ánh:</strong> {report.reportReason}
-                      </p>
-                      <div className="flex items-center gap-6 pt-1 text-slate-500 text-[11px]">
-                        <span>Loại vi phạm: <strong className="text-rose-600">{report.reportCategory}</strong></span>
-                        <span>Thời gian gửi: {
-                          report.createdAt && typeof report.createdAt === 'object' && typeof report.createdAt.seconds === 'number'
-                            ? new Date(report.createdAt.seconds * 1000).toLocaleDateString('vi-VN')
-                            : (typeof report.createdAt === 'number'
-                              ? new Date(report.createdAt).toLocaleDateString('vi-VN')
-                              : (report.createdAt || 'Chưa rõ'))
-                        }</span>
-                      </div>
-                      {report.adminNotes && (
-                        <p className="text-[11px] text-brand-700 bg-brand-50 p-2 rounded-lg border border-brand-100 mt-2">
-                          <strong>Ghi chú xử lý của Admin:</strong> {report.adminNotes}
-                        </p>
-                      )}
-                    </div>
+                            <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-bold text-slate-900 truncate">{linkedRoom.title}</p>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  linkedRoom.status === 'APPROVED'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : linkedRoom.status === 'HIDDEN'
+                                      ? 'bg-slate-800 text-white'
+                                      : linkedRoom.status === 'PENDING_REVIEW'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-rose-100 text-rose-700'
+                                }`}>
+                                  {linkedRoom.status === 'APPROVED' ? 'Đang hiển thị'
+                                    : linkedRoom.status === 'HIDDEN' ? 'Đang tạm ẩn'
+                                    : linkedRoom.status === 'PENDING_REVIEW' ? 'Chờ duyệt'
+                                    : 'Bị từ chối'}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <span className="font-extrabold text-brand-700 text-sm">{formatVnd(linkedRoom.price)}/tháng</span>
+                                <span className="text-slate-600">Diện tích: <strong>{linkedRoom.area > 0 ? `${linkedRoom.area}m²` : 'Chưa rõ'}</strong></span>
+                                <span className="text-slate-600">Điện: <strong>{linkedRoom.electricityDisplay}</strong> • Nước: <strong>{linkedRoom.waterDisplay}</strong></span>
+                              </div>
+                              <p className="text-slate-600 flex items-center gap-1 truncate">
+                                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                {linkedRoom.address || 'Chưa cập nhật địa chỉ'}
+                              </p>
+                              <div className="pt-1 flex items-center justify-between">
+                                <span className="text-[11px] text-slate-500">
+                                  SĐT chủ trọ: <strong className="text-slate-700">{linkedRoom.landlordPhone || 'Chưa cập nhật'}</strong>
+                                </span>
+                                <button
+                                  onClick={() => setSelectedRoomModal(linkedRoom)}
+                                  className="text-xs font-bold text-brand-700 hover:text-brand-800 flex items-center gap-1"
+                                >
+                                  <Eye className="w-3.5 h-3.5" /> Xem đầy đủ thông tin phòng
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400 italic bg-slate-50 px-3 py-2 rounded-lg border border-dashed border-slate-200">
+                            Không tìm thấy dữ liệu phòng tương ứng trong kho phòng (tin có thể đã bị chủ trọ xóa).
+                          </div>
+                        )}
 
-                    {/* Action Buttons */}
-                    {report.status === 'PENDING' && (
-                      <div className="flex justify-end gap-3 pt-2">
-                        <button
-                          onClick={() => handleResolveReport(report.id, 'RESOLVED_WARNED', 'Đã cảnh cáo chủ trọ, yêu cầu cập nhật lại thông tin phòng đúng thực tế.')}
-                          className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow-sm flex items-center gap-2"
-                        >
-                          <ShieldAlert className="w-4 h-4" />
-                          Cảnh Cáo Chủ Trọ & Buộc Sửa Tin
-                        </button>
-                        <button
-                          onClick={() => handleResolveReport(report.id, 'HIDDEN_ROOM', 'Đã tạm ẩn bài đăng vi phạm khỏi danh sách hiển thị cho sinh viên.')}
-                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold py-2 px-4 rounded-xl text-xs transition border border-rose-200 flex items-center gap-1.5"
-                        >
-                          <EyeOff className="w-4 h-4" />
-                          Tạm Ẩn Bài Đăng
-                        </button>
-                        <button
-                          onClick={() => handleResolveReport(report.id, 'DISMISSED', 'Thông tin phản ánh không có căn cứ, tin phòng vẫn chuẩn xác.')}
-                          className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 px-4 rounded-xl text-xs transition"
-                        >
-                          Bác Bỏ Báo Cáo
-                        </button>
+                        {/* Nội dung phản ánh */}
+                        <div className="bg-rose-50/40 rounded-xl p-4 text-xs space-y-2 border border-rose-100">
+                          <p className="text-slate-800 leading-relaxed">
+                            <strong className="text-slate-900">Chi tiết phản ánh:</strong> {report.reportReason}
+                          </p>
+                          <div className="flex items-center gap-6 pt-1 text-slate-500 text-[11px]">
+                            <span>Loại vi phạm: <strong className="text-rose-600">{report.reportCategory}</strong></span>
+                            <span>Thời gian gửi: {
+                              report.createdAt && typeof report.createdAt === 'object' && typeof report.createdAt.seconds === 'number'
+                                ? new Date(report.createdAt.seconds * 1000).toLocaleDateString('vi-VN')
+                                : (typeof report.createdAt === 'number'
+                                  ? new Date(report.createdAt).toLocaleDateString('vi-VN')
+                                  : (report.createdAt || 'Chưa rõ'))
+                            }</span>
+                          </div>
+                          {report.adminNotes && (
+                            <p className="text-[11px] text-brand-700 bg-brand-50 p-2 rounded-lg border border-brand-100 mt-2">
+                              <strong>Kết quả xử lý của Admin:</strong> {report.adminNotes}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Action Buttons: Phiếu báo cáo chỉ xử lý 1 lần khi PENDING; sau đó đóng phiếu sạch sẽ */}
+                        {isPending && (
+                          <div className="flex flex-wrap justify-end gap-3 pt-2">
+                            <button
+                              disabled={isBusyReport}
+                              onClick={() => handleResolveReport(report.id, 'RESOLVED_WARNED', 'Đã cảnh cáo chủ trọ, yêu cầu cập nhật lại thông tin phòng đúng thực tế.')}
+                              className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow-sm flex items-center gap-2"
+                            >
+                              <ShieldAlert className="w-4 h-4" />
+                              Cảnh Cáo Chủ Trọ & Buộc Sửa Tin
+                            </button>
+                            <button
+                              disabled={isBusyReport}
+                              onClick={() => handleResolveReport(report.id, 'HIDDEN_ROOM', 'Đã tạm ẩn bài đăng vi phạm khỏi danh sách hiển thị cho sinh viên.')}
+                              className="bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 font-semibold py-2 px-4 rounded-xl text-xs transition border border-rose-200 flex items-center gap-1.5"
+                            >
+                              <EyeOff className="w-4 h-4" />
+                              Tạm Ẩn Bài Đăng
+                            </button>
+                            <button
+                              disabled={isBusyReport}
+                              onClick={() => handleResolveReport(report.id, 'DISMISSED', 'Thông tin phản ánh không có căn cứ, tin phòng vẫn chuẩn xác.')}
+                              className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 font-semibold py-2 px-4 rounded-xl text-xs transition"
+                            >
+                              Bác Bỏ Báo Cáo
+                            </button>
+                          </div>
+                        )}
+                        {report.status === 'LANDLORD_FIXED' && (
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs gap-3">
+                            <span className="text-sky-700 font-semibold">
+                              Chủ trọ đã chỉnh sửa lại bài đăng theo phản ánh và gửi yêu cầu duyệt lại.
+                            </span>
+                            {linkedRoom?.status === 'PENDING_REVIEW' && (
+                              <button
+                                onClick={() => {
+                                  setActiveTab('moderation');
+                                  setModerationSubTab('rooms');
+                                  setRoomFilter('PENDING_REVIEW');
+                                }}
+                                className="text-brand-700 hover:text-brand-800 font-bold flex items-center gap-1 shrink-0"
+                              >
+                                Sang Tab Kiểm duyệt bài đăng <ChevronRight className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    );
+                  })}
+                {reports.filter(r => {
+                  const isPending = r.status === 'PENDING' || !r.status;
+                  if (reportFilter === 'PENDING') return isPending;
+                  if (reportFilter === 'PROCESSED') return !isPending;
+                  return true;
+                }).length === 0 && (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-xs">
+                    {reportFilter === 'PENDING'
+                      ? '🎉 Không có báo cáo vi phạm nào đang chờ xử lý!'
+                      : 'Chưa có dữ liệu báo cáo trong mục này.'}
                   </div>
-                ))}
+                )}
               </div>
             </div>
           )}
@@ -1236,7 +1495,25 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+              {(selectedRoomModal.status === 'HIDDEN' || selectedRoomModal.status === 'REJECTED') && (
+                <button
+                  disabled={processingRoomId === selectedRoomModal.id}
+                  onClick={() => handleApproveRoom(selectedRoomModal.id)}
+                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition flex items-center gap-1.5 shadow-sm"
+                >
+                  <Unlock className="w-4 h-4" /> Mở Lại Bài Đăng
+                </button>
+              )}
+              {selectedRoomModal.status === 'APPROVED' && (
+                <button
+                  disabled={processingRoomId === selectedRoomModal.id}
+                  onClick={() => handleHideRoom(selectedRoomModal.id)}
+                  className="px-4 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 border border-rose-200 rounded-xl transition flex items-center gap-1.5"
+                >
+                  <EyeOff className="w-4 h-4" /> Tạm Ẩn Bài Đăng
+                </button>
+              )}
               <button
                 onClick={() => setSelectedRoomModal(null)}
                 className="px-5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"

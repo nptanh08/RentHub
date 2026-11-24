@@ -202,10 +202,46 @@ public class LandlordDashboardFragment extends Fragment {
             int pending = count != null ? count : 0;
             binding.tvPendingAppointmentsValue.setText(String.valueOf(pending));
             binding.tvPendingCountBadge.setText(String.valueOf(pending));
+            binding.tvPendingCountBadge.setVisibility(pending > 0 ? View.VISIBLE : View.GONE);
             binding.tvNotificationBadge.setText(String.valueOf(pending));
+            binding.tvNotificationBadge.setVisibility(pending > 0 ? View.VISIBLE : View.GONE);
+            if (binding.tvNavAptBadge != null) {
+                binding.tvNavAptBadge.setText(String.valueOf(pending));
+                binding.tvNavAptBadge.setVisibility(pending > 0 ? View.VISIBLE : View.GONE);
+            }
 
             // Cập nhật câu chào phụ phản ánh dữ liệu thực tế theo thời gian thực
             binding.tvGreetingSubtitle.setText(formatGreetingSubtitle(count));
+        });
+
+        viewModel.confirmSuccessEvent.observe(getViewLifecycleOwner(), confirmedApt -> {
+            if (confirmedApt != null && isAdded() && getContext() != null) {
+                String tenantName = confirmedApt.getTenantName() != null ? confirmedApt.getTenantName() : "";
+                String timeText = confirmedApt.getDateTimeFormatted() != null ? confirmedApt.getDateTimeFormatted() : "";
+                com.project.homefinder.core.util.NotificationHelper.addNotification(
+                        requireContext(),
+                        "✅ Lịch hẹn xem phòng đã duyệt",
+                        "Bạn đã duyệt lịch hẹn với khách " + tenantName + " lúc " + timeText + ".",
+                        true
+                );
+                com.project.homefinder.core.util.NotificationHelper.sendRealtimeNotification(
+                        requireContext(),
+                        "TENANT",
+                        confirmedApt.getTenantId(),
+                        "🎉 Chủ nhà đã xác nhận lịch hẹn của bạn!",
+                        "Chủ trọ đã xác nhận lịch xem phòng lúc " + timeText + ". Bạn có thể xem chỉ đường và chuẩn bị qua xem phòng.",
+                        "appointment"
+                );
+                Toast.makeText(requireContext(), "Đã xác nhận lịch hẹn của bạn " + tenantName + "!", Toast.LENGTH_SHORT).show();
+                viewModel.consumeConfirmSuccessEvent();
+            }
+        });
+
+        viewModel.errorMessage.observe(getViewLifecycleOwner(), err -> {
+            if (err != null && !err.isEmpty()) {
+                Toast.makeText(requireContext(), err, Toast.LENGTH_SHORT).show();
+                viewModel.consumeErrorMessage();
+            }
         });
 
         viewModel.projectedRevenue.observe(getViewLifecycleOwner(), rev -> {
@@ -263,34 +299,20 @@ public class LandlordDashboardFragment extends Fragment {
             }
         }
 
+        // Reset trạng thái nút Duyệt mỗi khi thẻ được bind lịch hẹn mới theo Realtime
+        binding.btnConfirmApt1.setEnabled(true);
+        binding.btnConfirmApt1.setText("Duyệt lịch hẹn");
+        binding.btnConfirmApt1.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.primary));
+
         binding.cardAppointment1.setOnClickListener(v -> {
             updateBottomNavSelection(2);
             Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
         });
         binding.btnConfirmApt1.setOnClickListener(v -> {
+            if (!isAdded() || binding == null) return;
             v.setEnabled(false);
             binding.btnConfirmApt1.setText("Đang duyệt...");
-            v.postDelayed(() -> {
-                if (!isAdded() || binding == null) return;
-                binding.btnConfirmApt1.setText("✓ Đã duyệt!");
-                binding.btnConfirmApt1.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.status_available));
-                viewModel.confirmAppointment(apt.getId());
-                com.project.homefinder.core.util.NotificationHelper.addNotification(
-                        requireContext(),
-                        "✅ Lịch hẹn xem phòng đã duyệt",
-                        "Bạn đã duyệt lịch hẹn với khách " + (apt.getTenantName() != null ? apt.getTenantName() : "") + " lúc " + apt.getDateTimeFormatted() + ".",
-                        true
-                );
-                com.project.homefinder.core.util.NotificationHelper.sendRealtimeNotification(
-                        requireContext(),
-                        "TENANT",
-                        apt.getTenantId(),
-                        "🎉 Chủ nhà đã xác nhận lịch hẹn của bạn!",
-                        "Chủ trọ đã xác nhận lịch xem phòng lúc " + apt.getDateTimeFormatted() + ". Bạn có thể xem chỉ đường và chuẩn bị qua xem phòng.",
-                        "appointment"
-                );
-                Toast.makeText(requireContext(), "Đã xác nhận lịch hẹn của bạn " + (apt.getTenantName() != null ? apt.getTenantName() : "") + "!", Toast.LENGTH_SHORT).show();
-            }, 500);
+            viewModel.confirmAppointment(apt);
         });
         binding.btnCallApt1.setOnClickListener(v -> {
             String phone = apt.getTenantPhone();
@@ -321,34 +343,20 @@ public class LandlordDashboardFragment extends Fragment {
             binding.tvApt2RoomPrice.setText(apt.getRoomPriceText() != null ? apt.getRoomPriceText() : "Xem phòng");
         }
 
+        // Reset trạng thái nút Duyệt mỗi khi thẻ được bind lịch hẹn mới theo Realtime
+        binding.btnConfirmApt2.setEnabled(true);
+        binding.btnConfirmApt2.setText("Duyệt lịch hẹn");
+        binding.btnConfirmApt2.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.primary));
+
         binding.cardAppointment2.setOnClickListener(v -> {
             updateBottomNavSelection(2);
             Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
         });
         binding.btnConfirmApt2.setOnClickListener(v -> {
+            if (!isAdded() || binding == null) return;
             v.setEnabled(false);
             binding.btnConfirmApt2.setText("Đang duyệt...");
-            v.postDelayed(() -> {
-                if (!isAdded() || binding == null) return;
-                binding.btnConfirmApt2.setText("✓ Đã duyệt!");
-                binding.btnConfirmApt2.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.status_available));
-                viewModel.confirmAppointment(apt.getId());
-                com.project.homefinder.core.util.NotificationHelper.addNotification(
-                        requireContext(),
-                        "✅ Lịch hẹn xem phòng đã duyệt",
-                        "Bạn đã duyệt lịch hẹn với khách " + (apt.getTenantName() != null ? apt.getTenantName() : "") + " lúc " + apt.getDateTimeFormatted() + ".",
-                        true
-                );
-                com.project.homefinder.core.util.NotificationHelper.sendRealtimeNotification(
-                        requireContext(),
-                        "TENANT",
-                        apt.getTenantId(),
-                        "🎉 Chủ nhà đã xác nhận lịch hẹn của bạn!",
-                        "Chủ trọ đã xác nhận lịch xem phòng lúc " + apt.getDateTimeFormatted() + ". Bạn có thể xem chỉ đường và chuẩn bị qua xem phòng.",
-                        "appointment"
-                );
-                Toast.makeText(requireContext(), "Đã xác nhận lịch hẹn của bạn " + (apt.getTenantName() != null ? apt.getTenantName() : "") + "!", Toast.LENGTH_SHORT).show();
-            }, 500);
+            viewModel.confirmAppointment(apt);
         });
         binding.btnCallApt2.setOnClickListener(v -> {
             String phone = apt.getTenantPhone();

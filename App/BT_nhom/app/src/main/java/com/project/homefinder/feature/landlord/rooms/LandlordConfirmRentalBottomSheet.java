@@ -27,6 +27,8 @@ import java.util.Locale;
 public class LandlordConfirmRentalBottomSheet extends BottomSheetDialogFragment {
 
     private static final String ARG_ROOM = "arg_room";
+    private static final String ARG_PREFILL_TENANT_NAME = "arg_prefill_tenant_name";
+    private static final String ARG_PREFILL_TENANT_PHONE = "arg_prefill_tenant_phone";
 
     public interface OnRentalConfirmedListener {
         void onRentalConfirmed(Room room, String tenantName, String tenantPhone, String leaseEndDate, double deposit);
@@ -34,15 +36,23 @@ public class LandlordConfirmRentalBottomSheet extends BottomSheetDialogFragment 
 
     private BottomSheetLandlordConfirmRentalBinding binding;
     private Room room;
+    private String prefillTenantName;
+    private String prefillTenantPhone;
     private OnRentalConfirmedListener listener;
 
     private int selectedTermMonths = 6;
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
 
     public static LandlordConfirmRentalBottomSheet newInstance(Room room) {
+        return newInstance(room, null, null);
+    }
+
+    public static LandlordConfirmRentalBottomSheet newInstance(Room room, String tenantName, String tenantPhone) {
         LandlordConfirmRentalBottomSheet sheet = new LandlordConfirmRentalBottomSheet();
         Bundle args = new Bundle();
         args.putSerializable(ARG_ROOM, room);
+        if (tenantName != null) args.putString(ARG_PREFILL_TENANT_NAME, tenantName);
+        if (tenantPhone != null) args.putString(ARG_PREFILL_TENANT_PHONE, tenantPhone);
         sheet.setArguments(args);
         return sheet;
     }
@@ -56,6 +66,8 @@ public class LandlordConfirmRentalBottomSheet extends BottomSheetDialogFragment 
         super.onCreate(savedInstanceState);
         if (getArguments() != null) {
             room = (Room) getArguments().getSerializable(ARG_ROOM);
+            prefillTenantName = getArguments().getString(ARG_PREFILL_TENANT_NAME);
+            prefillTenantPhone = getArguments().getString(ARG_PREFILL_TENANT_PHONE);
         }
     }
 
@@ -89,6 +101,12 @@ public class LandlordConfirmRentalBottomSheet extends BottomSheetDialogFragment 
             binding.tvSheetSubtitle.setText("Phòng " + room.getRoomCode() + " • " + (room.getAddress() != null ? room.getAddress() : "Hà Nội"));
             DecimalFormat df = new DecimalFormat("#");
             binding.etDepositAmount.setText(df.format(room.getPrice() > 0 ? room.getPrice() : 3200000));
+        }
+        if (prefillTenantName != null && !prefillTenantName.trim().isEmpty()) {
+            binding.etTenantName.setText(prefillTenantName.trim());
+        }
+        if (prefillTenantPhone != null && !prefillTenantPhone.trim().isEmpty()) {
+            binding.etTenantPhone.setText(prefillTenantPhone.trim());
         }
 
         updateCalculatedEndDate();

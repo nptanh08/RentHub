@@ -6,7 +6,10 @@ import {
   getDocs,
   setDoc,
   updateDoc,
-  onSnapshot
+  onSnapshot,
+  query,
+  where,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 
@@ -57,13 +60,21 @@ function mapRoomDoc(docSnap) {
     resolvedStatus = 'PENDING_REVIEW';
   }
 
+  const firstValidArrayImage = Array.isArray(data.images)
+    ? data.images.find(u => isValidWebImageUrl(u))
+    : null;
+  const resolvedImageUrl = isValidWebImageUrl(data.imageUrl)
+    ? data.imageUrl.trim()
+    : (firstValidArrayImage ? firstValidArrayImage.trim() : null);
+
   return {
     id: docSnap.id,
     ...data,
     status: resolvedStatus,
     occupancyStatus: data.status || 'AVAILABLE',
-    imageUrl: isValidWebImageUrl(data.imageUrl) ? data.imageUrl.trim() : null,
+    imageUrl: resolvedImageUrl,
     hasLocalOnlyImage: Boolean(
+      !resolvedImageUrl &&
       data.imageUrl &&
       typeof data.imageUrl === 'string' &&
       (data.imageUrl.startsWith('file://') || data.imageUrl.startsWith('content://'))
@@ -332,6 +343,7 @@ export async function approveRoomInFirestore(roomId) {
     const roomRef = doc(db, COLLECTION_ROOMS, roomId);
     const snap = await getDoc(roomRef);
     const existing = snap.exists() ? snap.data() : {};
+    const wasHidden = existing.moderationStatus === 'HIDDEN' || existing.status === 'HIDDEN';
     const nextOccupancyStatus = existing.status === 'RENTED' ? 'RENTED' : 'AVAILABLE';
 
     await updateDoc(roomRef, {
@@ -343,11 +355,59 @@ export async function approveRoomInFirestore(roomId) {
       approvedAt: Date.now()
     });
 
+    // Tự động đóng các báo cáo đang mở / chờ duyệt lại của phòng này sang RESOLVED_CLOSED
+    // để phía Chủ trọ tự biến mất khỏi danh sách cần xử lý theo thời gian thực
+    try {
+      const [byTargetSnap, byLegacySnap] = await Promise.all([
+        getDocs(query(collection(db, COLLECTION_REPORTS), where('targetRoomId', '==', roomId))),
+        getDocs(query(collection(db, COLLECTION_REPORTS), where('roomId', '==', roomId)))
+      ]);
+      const docsToClose = new Map();
+      const collect = (snapDocs) => {
+        snapDocs.forEach(rptDoc => {
+          const rData = rptDoc.data() || {};
+          const st = (rData.status || '').toUpperCase();
+          if (st === 'HIDDEN_ROOM' || st === 'RESOLVED_HIDDEN' || st === 'RESOLVED_WARNED' || st === 'LANDLORD_FIXED') {
+            docsToClose.set(rptDoc.id, { ref: rptDoc.ref, data: rData });
+          }
+        });
+      };
+      collect(byTargetSnap);
+      collect(byLegacySnap);
+
+      if (docsToClose.size > 0) {
+        const now = Date.now();
+        const entries = Array.from(docsToClose.values());
+        for (let i = 0; i < entries.length; i += 450) {
+          const chunk = entries.slice(i, i + 450);
+          const batch = writeBatch(db);
+          chunk.forEach(({ ref, data: rData }) => {
+            batch.update(ref, {
+              status: 'RESOLVED_CLOSED',
+              closedAt: now,
+              adminNotes: rData.adminNotes
+                ? `${rData.adminNotes} • Admin đã duyệt mở lại bài đăng.`
+                : 'Chủ trọ đã khắc phục và Admin đã duyệt mở lại bài đăng.'
+            });
+          });
+          await batch.commit();
+        }
+      }
+    } catch (closeErr) {
+      console.warn('⚠️ Không thể tự động đóng báo cáo liên quan:', closeErr.message);
+    }
+
     if (existing.landlordId) {
+      const notifTitle = wasHidden
+        ? '🔓 Tin đăng phòng đã được mở lại'
+        : 'Tin đăng phòng đã được kích hoạt';
+      const notifMsg = wasHidden
+        ? `Quản trị viên đã mở lại bài đăng '${existing.title || roomId}'. Tin đã hiển thị công khai trở lại trên RentHub.`
+        : `Phòng '${existing.title || roomId}' đã được kiểm duyệt và hiển thị công khai trên RentHub.`;
       await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
-        title: 'Tin đăng phòng đã được kích hoạt',
-        message: `Phòng '${existing.title || roomId}' đã được kiểm duyệt và hiển thị công khai trên RentHub.`,
-        content: `Phòng '${existing.title || roomId}' đã được kiểm duyệt và hiển thị công khai trên RentHub.`,
+        title: notifTitle,
+        message: notifMsg,
+        content: notifMsg,
         type: 'ROOM_APPROVED',
         recipientRole: 'LANDLORD',
         recipientUserId: existing.landlordId,
@@ -380,6 +440,44 @@ export async function rejectRoomInFirestore(roomId, reason) {
       rejectedAt: Date.now()
     });
 
+    // Nếu phòng đang có phiếu báo cáo trạng thái LANDLORD_FIXED (chủ trọ đã sửa và xin duyệt lại)
+    // nhưng Admin vẫn từ chối -> chuyển ngược về HIDDEN_ROOM kèm lý do để Chủ trọ tiếp tục khắc phục, tránh treo trạng thái
+    try {
+      const [byTargetSnap, byLegacySnap] = await Promise.all([
+        getDocs(query(collection(db, COLLECTION_REPORTS), where('targetRoomId', '==', roomId))),
+        getDocs(query(collection(db, COLLECTION_REPORTS), where('roomId', '==', roomId)))
+      ]);
+      const docsToReopen = new Map();
+      const collectFixed = (snapDocs) => {
+        snapDocs.forEach(rptDoc => {
+          const rData = rptDoc.data() || {};
+          if ((rData.status || '').toUpperCase() === 'LANDLORD_FIXED') {
+            docsToReopen.set(rptDoc.id, { ref: rptDoc.ref, data: rData });
+          }
+        });
+      };
+      collectFixed(byTargetSnap);
+      collectFixed(byLegacySnap);
+
+      if (docsToReopen.size > 0) {
+        const entries = Array.from(docsToReopen.values());
+        for (let i = 0; i < entries.length; i += 450) {
+          const chunk = entries.slice(i, i + 450);
+          const batch = writeBatch(db);
+          chunk.forEach(({ ref, data: rData }) => {
+            const suffix = `Admin từ chối duyệt lại: ${reason}`;
+            batch.update(ref, {
+              status: 'HIDDEN_ROOM',
+              adminNotes: rData.adminNotes ? `${rData.adminNotes} • ${suffix}` : suffix
+            });
+          });
+          await batch.commit();
+        }
+      }
+    } catch (reopenErr) {
+      console.warn('⚠️ Không thể cập nhật lại báo cáo LANDLORD_FIXED khi từ chối phòng:', reopenErr.message);
+    }
+
     if (existing.landlordId) {
       await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
         title: 'Tin đăng phòng bị từ chối',
@@ -396,6 +494,43 @@ export async function rejectRoomInFirestore(roomId, reason) {
     return true;
   } catch (e) {
     console.warn('⚠️ Không thể từ chối phòng trên Firestore:', e.message);
+    return false;
+  }
+}
+
+// 7B. THAO TÁC TẠM ẨN TRỰC TIẾP BÀI ĐĂNG PHÒNG TRÊN FIRESTORE (TỪ TAB KIỂM DUYỆT)
+export async function hideRoomInFirestore(roomId, reason = 'Quản trị viên tạm ẩn bài đăng để kiểm tra lại thông tin.') {
+  if (!db || !roomId) return false;
+  try {
+    const roomRef = doc(db, COLLECTION_ROOMS, roomId);
+    const snap = await getDoc(roomRef);
+    const existing = snap.exists() ? snap.data() : {};
+
+    await updateDoc(roomRef, {
+      status: 'HIDDEN',
+      moderationStatus: 'HIDDEN',
+      listingActive: false,
+      rejectReason: reason,
+      hiddenAt: Date.now()
+    });
+
+    if (existing.landlordId) {
+      const msg = `Tin đăng '${existing.title || roomId}' đã bị Quản trị viên tạm ẩn. Lý do: ${reason}`;
+      await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
+        title: '🚫 Tin đăng phòng đã bị tạm ẩn',
+        message: msg,
+        content: msg,
+        type: 'report',
+        recipientRole: 'LANDLORD',
+        recipientUserId: existing.landlordId,
+        roomId,
+        createdAt: Date.now(),
+        isRead: false
+      });
+    }
+    return true;
+  } catch (e) {
+    console.warn('⚠️ Không thể tạm ẩn phòng trên Firestore:', e.message);
     return false;
   }
 }
@@ -455,6 +590,8 @@ export async function resolveReportInFirestore(reportId, actionType, note) {
     const reportSnap = await getDoc(reportRef);
     if (!reportSnap.exists()) return false;
 
+    const reportData = reportSnap.data() || {};
+
     await updateDoc(reportRef, {
       status: actionType,
       resolvedAt: Date.now(),
@@ -462,7 +599,7 @@ export async function resolveReportInFirestore(reportId, actionType, note) {
     });
 
     if (actionType === 'HIDDEN_ROOM' || actionType === 'RESOLVED_HIDDEN') {
-      const roomId = reportSnap.data()?.targetRoomId;
+      const roomId = reportData.targetRoomId || reportData.roomId;
       if (roomId) {
         await updateDoc(doc(db, COLLECTION_ROOMS, roomId), {
           status: 'HIDDEN',
@@ -470,6 +607,51 @@ export async function resolveReportInFirestore(reportId, actionType, note) {
           listingActive: false
         }).catch(() => {});
       }
+    }
+
+    // Gửi thông báo Realtime tới Chủ trọ về kết quả xác minh báo cáo vi phạm
+    const landlordId = reportData.landlordId;
+    const roomLabel = reportData.roomTitle || reportData.roomCode || 'Phòng trọ';
+    if (landlordId) {
+      let notifTitle = '🛡️ Cập nhật xử lý báo cáo vi phạm';
+      let notifMsg = `Quản trị viên đã xác minh báo cáo về '${roomLabel}'. ${note || ''}`.trim();
+      if (actionType === 'RESOLVED_WARNED') {
+        notifTitle = '⚠️ Cảnh cáo vi phạm tin đăng phòng trọ';
+        notifMsg = `Tin đăng '${roomLabel}' bị khách phản ánh (${reportData.reportCategory || 'Vi phạm'}). ${note || 'Vui lòng chỉnh sửa lại thông tin phòng cho chính xác.'}`;
+      } else if (actionType === 'HIDDEN_ROOM' || actionType === 'RESOLVED_HIDDEN') {
+        notifTitle = '🚫 Tin đăng phòng đã bị tạm ẩn do vi phạm';
+        notifMsg = `Tin đăng '${roomLabel}' đã bị Quản trị viên tạm ẩn sau khi xác minh báo cáo vi phạm. ${note || ''}`.trim();
+      } else if (actionType === 'DISMISSED') {
+        notifTitle = '✅ Báo cáo về phòng của bạn đã được bác bỏ';
+        notifMsg = `Quản trị viên đã xác minh tin đăng '${roomLabel}' vẫn chính xác và bác bỏ báo cáo vi phạm.`;
+      }
+
+      await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
+        title: notifTitle,
+        message: notifMsg,
+        content: notifMsg,
+        type: 'report',
+        recipientRole: 'LANDLORD',
+        recipientUserId: landlordId,
+        roomId: reportData.targetRoomId || reportData.roomId || '',
+        createdAt: Date.now(),
+        isRead: false
+      }).catch(() => {});
+    }
+
+    // Gửi thông báo Realtime phản hồi tới Khách thuê đã gửi báo cáo
+    if (reportData.reporterId) {
+      await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
+        title: '🛡️ Báo cáo vi phạm của bạn đã được xử lý',
+        message: `Quản trị viên đã xác minh phản ánh của bạn về '${roomLabel}'. Ghi chú: ${note || 'Đã hoàn tất xử lý.'}`,
+        content: `Quản trị viên đã xác minh phản ánh của bạn về '${roomLabel}'. Ghi chú: ${note || 'Đã hoàn tất xử lý.'}`,
+        type: 'report',
+        recipientRole: 'TENANT',
+        recipientUserId: reportData.reporterId,
+        roomId: reportData.targetRoomId || reportData.roomId || '',
+        createdAt: Date.now(),
+        isRead: false
+      }).catch(() => {});
     }
 
     return true;

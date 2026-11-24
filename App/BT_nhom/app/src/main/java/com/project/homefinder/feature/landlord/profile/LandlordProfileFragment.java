@@ -273,6 +273,26 @@ public class LandlordProfileFragment extends Fragment {
             dialogBuilder.setPrimaryButton(getString(R.string.btn_agree), null).show();
         });
 
+        // Item 3.5: Tin bị báo cáo & Vi phạm (Realtime theo landlordId)
+        binding.itemReportedListings.setOnClickListener(v -> {
+            com.project.homefinder.feature.landlord.rooms.LandlordReportedListingsDialog.show(
+                    requireContext(),
+                    viewModel.getReportedListings().getValue(),
+                    viewModel.getLandlordRooms().getValue(),
+                    room -> {
+                        if (!isAdded() || getView() == null) return;
+                        try {
+                            Bundle args = new Bundle();
+                            args.putString("room_id", room.getId());
+                            args.putSerializable("arg_room", room);
+                            Navigation.findNavController(requireView()).navigate(R.id.landlordPostRoomFragment, args);
+                        } catch (Exception e) {
+                            showToast("Không thể mở form chỉnh sửa phòng");
+                        }
+                    }
+            );
+        });
+
         // Item 4: Market Survey Bonus Tool
         binding.itemMarketSurvey.setOnClickListener(v -> {
             try {
@@ -382,6 +402,39 @@ public class LandlordProfileFragment extends Fragment {
         viewModel.getRatingReviewsCount().observe(getViewLifecycleOwner(), reviews -> {
             if (reviews != null && binding.tvStatRatingSub != null) {
                 binding.tvStatRatingSub.setText(reviews);
+            }
+        });
+
+        viewModel.getReportedListings().observe(getViewLifecycleOwner(), reports -> {
+            int total = reports != null ? reports.size() : 0;
+            int activeCount = 0;
+            int waitingReapprovalCount = 0;
+            int historyCount = 0;
+            if (reports != null) {
+                for (com.project.homefinder.core.data.model.ViolationReport r : reports) {
+                    if (r == null) continue;
+                    if (r.isActionRequiredForLandlord()) {
+                        activeCount++;
+                    } else if (com.project.homefinder.core.data.model.ViolationReport.STATUS_LANDLORD_FIXED.equalsIgnoreCase(r.getStatus())) {
+                        waitingReapprovalCount++;
+                    } else if (r.isClosedOrDismissed()) {
+                        historyCount++;
+                    }
+                }
+            }
+            if (activeCount > 0) {
+                binding.tvReportedSub.setText("⚠️ " + activeCount + " báo cáo cần kiểm tra / sửa tin");
+                binding.tvReportedBadge.setText(String.valueOf(activeCount));
+                binding.tvReportedBadge.setVisibility(View.VISIBLE);
+            } else if (waitingReapprovalCount > 0) {
+                binding.tvReportedSub.setText("🔄 " + waitingReapprovalCount + " tin đã sửa, đang chờ Admin duyệt lại");
+                binding.tvReportedBadge.setVisibility(View.GONE);
+            } else if (historyCount > 0 || total > 0) {
+                binding.tvReportedSub.setText("Không có vi phạm cần xử lý (" + (historyCount > 0 ? historyCount : total) + " lịch sử)");
+                binding.tvReportedBadge.setVisibility(View.GONE);
+            } else {
+                binding.tvReportedSub.setText("Không có tin nào bị báo cáo");
+                binding.tvReportedBadge.setVisibility(View.GONE);
             }
         });
 

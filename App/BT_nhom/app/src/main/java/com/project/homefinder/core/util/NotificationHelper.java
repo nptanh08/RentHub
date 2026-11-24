@@ -387,6 +387,14 @@ public class NotificationHelper {
                 || "CHUTRO".equalsIgnoreCase(role);
     }
 
+    public static boolean isCurrentDeviceAdmin(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        String role = prefs.getString("user_role", "");
+        return "ADMIN".equalsIgnoreCase(role)
+                || "ROLE_ADMIN".equalsIgnoreCase(role);
+    }
+
     public static void sendRealtimeNotification(Context context, String recipientRole, String title, String message, String type) {
         sendRealtimeNotification(context, recipientRole, null, title, message, type);
     }
@@ -436,6 +444,7 @@ public class NotificationHelper {
                     .addSnapshotListener((snapshots, error) -> {
                         if (error != null) {
                             android.util.Log.w("NotificationHelper", "Lỗi snapshot notifications: " + error.getMessage());
+                            stopRealtimeListener();
                             return;
                         }
                         if (snapshots == null || snapshots.isEmpty()) return;
@@ -475,10 +484,12 @@ public class NotificationHelper {
                                 boolean deviceIsLandlord = isCurrentDeviceLandlord(appContext);
 
                                 // Bắt buộc khớp recipientUserId nếu thông báo gửi tới cá nhân cụ thể;
-                                // chỉ cho phép broadcast khi recipientRole == "ALL" và không có recipientUserId.
+                                // hỗ trợ thông báo theo vai trò ADMIN cho quản trị viên và broadcast khi recipientRole == "ALL".
                                 boolean shouldHandle = false;
                                 if (recipientUserId != null && !recipientUserId.trim().isEmpty()) {
                                     shouldHandle = currentUserId.trim().equals(recipientUserId.trim());
+                                } else if ("ADMIN".equalsIgnoreCase(recipientRole)) {
+                                    shouldHandle = isCurrentDeviceAdmin(appContext);
                                 } else if ("ALL".equalsIgnoreCase(recipientRole)) {
                                     shouldHandle = true;
                                 }

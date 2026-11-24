@@ -5,9 +5,11 @@
     android:id="@+id/layoutUnitRowRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants"
     android:orientation="vertical"
+    android:paddingHorizontal="12dp"
     android:paddingTop="10dp"
-    android:paddingBottom="6dp">
+    android:paddingBottom="10dp">
 
     <!-- 1. Banner Cảnh Báo Phòng Sắp Trống (Chỉ hiện khi isExpiringSoon = true) -->
     <LinearLayout
@@ -258,6 +260,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
+            android:importantForAutofill="no"
             android:minHeight="32dp" />
 
         <TextView

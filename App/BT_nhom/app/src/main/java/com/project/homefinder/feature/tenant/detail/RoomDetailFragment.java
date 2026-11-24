@@ -33,11 +33,14 @@ import com.project.homefinder.core.base.BaseFragment;
 import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.RoomReview;
 import com.project.homefinder.core.data.model.User;
+import com.project.homefinder.core.data.model.ViolationReport;
 import com.project.homefinder.core.data.repository.AuthRepository;
+import com.project.homefinder.core.data.repository.ReportRepository;
 import com.project.homefinder.core.data.repository.RoomRepository;
 import com.project.homefinder.core.util.NotificationHelper;
 import com.project.homefinder.core.util.RentHubDialog;
 import com.project.homefinder.databinding.FragmentRoomDetailBinding;
+import com.project.homefinder.feature.auth.login.LoginFragment;
 import com.project.homefinder.feature.tenant.appointments.BookAppointmentFragment;
 
 import org.json.JSONArray;
@@ -65,6 +68,7 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
 
     public static final String ARG_ROOM = "ARG_ROOM";
     public static final String ARG_ROOM_ID = "ARG_ROOM_ID";
+    public static final String ARG_OPEN_REVIEW = "ARG_OPEN_REVIEW";
 
     @Inject
     RoomRepository roomRepository;
@@ -72,11 +76,15 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
     @Inject
     AuthRepository authRepository;
 
+    @Inject
+    ReportRepository reportRepository;
+
     private Room room;
     private ImageSliderAdapter sliderAdapter;
     private ViewPager2.OnPageChangeCallback pageChangeCallback;
     private List<String> imageGalleryList = new ArrayList<>();
     private boolean isFavorite = false;
+    private boolean isSubmittingReport = false;
     private ListenerRegistration roomListenerRegistration;
 
     @Override
@@ -120,6 +128,13 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
 
         // 4. Đổ dữ liệu thông tin phòng
         bindRoomDetails();
+
+        // 5. Nếu điều hướng từ nút "Đánh giá phòng" của lịch hẹn đã hoàn thành -> mở hộp thoại đánh giá 1 lần
+        Bundle args = getArguments();
+        if (args != null && args.getBoolean(ARG_OPEN_REVIEW, false)) {
+            args.remove(ARG_OPEN_REVIEW);
+            binding.getRoot().post(this::showWriteReviewDialog);
+        }
     }
 
     private void startObservingRoomRealtime(String roomId) {
@@ -341,6 +356,19 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         }
     }
 
+    private boolean isCurrentUserRoomOwner() {
+        User currentUser = authRepository != null ? authRepository.getCurrentUserSession() : null;
+        if (currentUser == null || room == null) return false;
+        String uid = currentUser.getUserId() != null ? currentUser.getUserId().trim() : "";
+        String landlordId = room.getLandlordId() != null ? room.getLandlordId().trim() : "";
+        return !uid.isEmpty() && uid.equals(landlordId);
+    }
+
+    private boolean isCurrentUserLandlord() {
+        User currentUser = authRepository != null ? authRepository.getCurrentUserSession() : null;
+        return LoginFragment.isLandlordUser(currentUser);
+    }
+
     private void updateRoomStatusBadgeAndBookingAction() {
         if (room == null || binding == null || !isAdded()) return;
 
@@ -348,49 +376,77 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         boolean isPending = "PENDING_REVIEW".equalsIgnoreCase(room.getModerationStatus());
         boolean isRejected = "REJECTED".equalsIgnoreCase(room.getModerationStatus());
         boolean isHidden = !room.isListingActive();
+        boolean isOwnRoom = isCurrentUserRoomOwner();
+        boolean isLandlord = isCurrentUserLandlord();
 
+        // Ẩn các thao tác dành riêng cho khách thuê khi Chủ trọ đang xem tin
+        boolean showTenantOnlyActions = !isOwnRoom && !isLandlord;
+        binding.btnReportRoom.setVisibility(showTenantOnlyActions ? View.VISIBLE : View.GONE);
+        binding.btnReportListingFooter.setVisibility(showTenantOnlyActions ? View.VISIBLE : View.GONE);
+        binding.btnFavoriteDetail.setVisibility(isOwnRoom ? View.GONE : View.VISIBLE);
+        binding.btnWriteReview.setVisibility(showTenantOnlyActions ? View.VISIBLE : View.GONE);
+        binding.btnQuickRate.setVisibility(showTenantOnlyActions ? View.VISIBLE : View.GONE);
+
+        // 1. Huy hiệu trạng thái phòng luôn phản ánh trạng thái thật trên Firestore
         if (isRented) {
             binding.layoutStatusBadge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#757575")));
             binding.viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
             binding.tvDetailStatus.setText("Đã cho thuê");
-
-            binding.tvBookTourLabel.setText("Phòng đã cho thuê");
-            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
-            binding.btnBookTour.setAlpha(0.85f);
         } else if (isPending) {
             binding.layoutStatusBadge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E65100")));
             binding.viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFB74D")));
             binding.tvDetailStatus.setText("Chờ duyệt");
-
-            binding.tvBookTourLabel.setText("Đang chờ duyệt");
-            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
-            binding.btnBookTour.setAlpha(0.85f);
         } else if (isRejected) {
             binding.layoutStatusBadge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#B71C1C")));
             binding.viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#EF9A9A")));
             binding.tvDetailStatus.setText("Bị từ chối");
-
-            binding.tvBookTourLabel.setText("Tin không khả dụng");
-            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
-            binding.btnBookTour.setAlpha(0.85f);
         } else if (isHidden) {
-            // Trạng thái: Đang ẩn tin
             binding.layoutStatusBadge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E65100")));
             binding.viewStatusDot.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFB74D")));
             binding.tvDetailStatus.setText("Đang ẩn tin");
-
-            binding.tvBookTourLabel.setText("Phòng đang tạm ẩn");
-            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
-            binding.btnBookTour.setAlpha(0.85f);
         } else {
-            // Trạng thái: Còn phòng
             binding.layoutStatusBadge.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.tertiary));
             binding.viewStatusDot.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.tertiary_fixed));
             binding.tvDetailStatus.setText("Còn phòng");
+        }
 
-            binding.tvBookTourLabel.setText("Đặt lịch xem");
-            binding.btnBookTour.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.primary));
-            binding.btnBookTour.setAlpha(1.0f);
+        // 2. Nút Đặt lịch xem: khóa chặt khi là Chủ trọ hoặc chính chủ phòng đang xem tin
+        if (isOwnRoom) {
+            binding.tvBookTourLabel.setText("Phòng của bạn");
+            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+            binding.btnBookTour.setAlpha(0.75f);
+            binding.btnCallLandlord.setVisibility(View.GONE);
+            binding.btnChatLandlord.setVisibility(View.GONE);
+        } else if (isLandlord) {
+            binding.tvBookTourLabel.setText("Chỉ khách thuê đặt lịch");
+            binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+            binding.btnBookTour.setAlpha(0.75f);
+            binding.btnCallLandlord.setVisibility(View.VISIBLE);
+            binding.btnChatLandlord.setVisibility(View.VISIBLE);
+        } else {
+            binding.btnCallLandlord.setVisibility(View.VISIBLE);
+            binding.btnChatLandlord.setVisibility(View.VISIBLE);
+            if (isRented) {
+                binding.tvBookTourLabel.setText("Phòng đã cho thuê");
+                binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+                binding.btnBookTour.setAlpha(0.85f);
+            } else if (isPending) {
+                binding.tvBookTourLabel.setText("Đang chờ duyệt");
+                binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+                binding.btnBookTour.setAlpha(0.85f);
+            } else if (isRejected) {
+                binding.tvBookTourLabel.setText("Tin không khả dụng");
+                binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+                binding.btnBookTour.setAlpha(0.85f);
+            } else if (isHidden) {
+                binding.tvBookTourLabel.setText("Phòng đang tạm ẩn");
+                binding.btnBookTour.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E")));
+                binding.btnBookTour.setAlpha(0.85f);
+            } else {
+                binding.tvBookTourLabel.setText("Đặt lịch xem");
+                binding.btnBookTour.setBackgroundTintList(ContextCompat.getColorStateList(requireContext(), R.color.primary));
+                binding.btnBookTour.setAlpha(1.0f);
+            }
         }
     }
 
@@ -887,6 +943,10 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         // Nút chia sẻ tin đăng
         binding.btnShare.setOnClickListener(v -> shareListing());
 
+        // Nút báo cáo tin đăng vi phạm (Khách thuê -> gửi Realtime cho Admin)
+        binding.btnReportRoom.setOnClickListener(v -> showReportListingDialog());
+        binding.btnReportListingFooter.setOnClickListener(v -> showReportListingDialog());
+
         // Nút lưu tin đăng yêu thích
         binding.btnFavoriteDetail.setOnClickListener(v -> {
             if (room == null) return;
@@ -919,6 +979,14 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         // Nút Sticky 2: Đặt lịch xem phòng
         binding.btnBookTour.setOnClickListener(v -> {
             if (room == null) return;
+            if (isCurrentUserRoomOwner()) {
+                showToast("Đây là phòng do bạn đăng, không thể tự đặt lịch xem phòng.");
+                return;
+            }
+            if (isCurrentUserLandlord()) {
+                showToast("Tài khoản Chủ trọ không thể đặt lịch xem phòng. Vui lòng sử dụng tài khoản Khách thuê.");
+                return;
+            }
             if ("RENTED".equalsIgnoreCase(room.getStatus())) {
                 showToast("Phòng này hiện đã được cho thuê. Quý khách vui lòng tham khảo các căn khác cùng tòa.");
                 return;
@@ -937,6 +1005,191 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
             }
             openBookAppointment(v);
         });
+    }
+
+    /**
+     * Hộp thoại cho Khách thuê gửi báo cáo tin đăng vi phạm lên Firestore ("reports")
+     * và đẩy thông báo Realtime sang Admin để xác minh.
+     */
+    private void showReportListingDialog() {
+        if (!isAdded() || getContext() == null || room == null) return;
+        if (isCurrentUserRoomOwner()) {
+            showToast("Bạn không thể tự báo cáo tin đăng phòng của chính mình.");
+            return;
+        }
+        if (isCurrentUserLandlord()) {
+            showToast("Chức năng báo cáo tin đăng chỉ dành cho tài khoản Khách thuê.");
+            return;
+        }
+        User currentUser = authRepository != null ? authRepository.getCurrentUserSession() : null;
+        if (currentUser == null || currentUser.getUserId() == null || currentUser.getUserId().trim().isEmpty()) {
+            showToast("Vui lòng đăng nhập để gửi báo cáo tin vi phạm.");
+            return;
+        }
+        if (reportRepository == null) {
+            showToast("Hệ thống báo cáo chưa sẵn sàng, vui lòng thử lại.");
+            return;
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tvCategoryLabel = new TextView(requireContext());
+        tvCategoryLabel.setText("Chọn loại vi phạm:");
+        tvCategoryLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        tvCategoryLabel.setTextSize(13f);
+        tvCategoryLabel.setTypeface(null, Typeface.BOLD);
+        container.addView(tvCategoryLabel);
+
+        android.widget.RadioGroup radioGroup = new android.widget.RadioGroup(requireContext());
+        radioGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+        LinearLayout.LayoutParams rgLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rgLp.topMargin = (int) (6 * density);
+        radioGroup.setLayoutParams(rgLp);
+
+        for (int i = 0; i < ViolationReport.CATEGORIES.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(requireContext());
+            rb.setId(View.generateViewId());
+            rb.setText(ViolationReport.CATEGORIES[i]);
+            rb.setTextSize(13f);
+            rb.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+            rb.setTag(ViolationReport.CATEGORIES[i]);
+            radioGroup.addView(rb);
+            if (i == 0) rb.setChecked(true);
+        }
+        container.addView(radioGroup);
+
+        TextView tvReasonLabel = new TextView(requireContext());
+        tvReasonLabel.setText("Mô tả chi tiết phản ánh:");
+        tvReasonLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        tvReasonLabel.setTextSize(13f);
+        tvReasonLabel.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlLp.topMargin = (int) (10 * density);
+        tvReasonLabel.setLayoutParams(rlLp);
+        container.addView(tvReasonLabel);
+
+        EditText etReason = new EditText(requireContext());
+        etReason.setHint("Mô tả rõ sai lệch hoặc vấn đề bạn gặp phải (tối thiểu 10 ký tự)...");
+        etReason.setMinLines(3);
+        etReason.setMaxLines(5);
+        etReason.setTextSize(13f);
+        etReason.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        etReason.setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint));
+        int pad = (int) (10 * density);
+        etReason.setPadding(pad, pad, pad, pad);
+        etReason.setBackgroundResource(R.drawable.bg_pill_search_tag);
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        etLp.topMargin = (int) (6 * density);
+        etReason.setLayoutParams(etLp);
+        container.addView(etReason);
+
+        String roomCode = (room.getRoomCode() != null && !room.getRoomCode().trim().isEmpty())
+                ? room.getRoomCode().trim() : "Phòng trọ";
+        String roomTitle = (room.getTitle() != null && !room.getTitle().trim().isEmpty())
+                ? room.getTitle().trim() : roomCode;
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_DANGER)
+                .setIcon("🚩")
+                .setTitle("Báo cáo tin đăng vi phạm")
+                .setSubtitle("Phản ánh của bạn sẽ được gửi trực tiếp tới Quản trị viên RentHub theo thời gian thực để xác minh và xử lý.")
+                .addInfoRow("Phòng bị báo cáo", roomCode + " • " + roomTitle)
+                .setCustomView(container)
+                .setAutoDismissPrimary(false)
+                .setSecondaryButton("Hủy", null)
+                .setPrimaryButton("Gửi báo cáo", dialog -> {
+                    if (isSubmittingReport) return;
+                    if (!isNetworkAvailable()) {
+                        showToast("Không có kết nối mạng. Vui lòng thử lại.");
+                        return;
+                    }
+                    int checkedId = radioGroup.getCheckedRadioButtonId();
+                    View checkedView = radioGroup.findViewById(checkedId);
+                    String selectedCategory = (checkedView != null && checkedView.getTag() instanceof String)
+                            ? (String) checkedView.getTag()
+                            : ViolationReport.CATEGORIES[0];
+
+                    String reason = etReason.getText() != null ? etReason.getText().toString().trim() : "";
+                    if (reason.length() < ViolationReport.MIN_REASON_LENGTH) {
+                        etReason.setError("Vui lòng nhập chi tiết phản ánh tối thiểu " + ViolationReport.MIN_REASON_LENGTH + " ký tự");
+                        etReason.requestFocus();
+                        return;
+                    }
+
+                    isSubmittingReport = true;
+                    Context appCtx = requireContext().getApplicationContext();
+
+                    ViolationReport report = new ViolationReport();
+                    report.setTargetRoomId(room.getId());
+                    report.setRoomId(room.getId());
+                    report.setRoomTitle(roomTitle);
+                    report.setRoomCode(roomCode);
+                    report.setLandlordId(room.getLandlordId());
+                    report.setLandlordName(room.getLandlordName() != null ? room.getLandlordName() : "Chủ trọ");
+                    report.setReporterId(currentUser.getUserId().trim());
+                    report.setReporterName(currentUser.getFullName() != null && !currentUser.getFullName().trim().isEmpty()
+                            ? currentUser.getFullName().trim() : "Khách thuê");
+                    report.setReporterPhone(currentUser.getPhoneNumber() != null ? currentUser.getPhoneNumber().trim() : "");
+                    report.setReportCategory(selectedCategory);
+                    report.setReportReason(reason);
+
+                    reportRepository.submitReport(report, new ReportRepository.Callback<String>() {
+                        @Override
+                        public void onSuccess(String reportId) {
+                            isSubmittingReport = false;
+                            // 1. Đẩy thông báo Realtime sang Quản trị viên (Web Admin + Mobile Admin) để xác minh ngay
+                            NotificationHelper.sendRealtimeNotification(
+                                    appCtx,
+                                    "ADMIN",
+                                    null,
+                                    "🚩 Báo cáo tin vi phạm mới (" + roomCode + ")",
+                                    report.getReporterName() + " vừa báo cáo phòng '" + roomTitle
+                                            + "' — Loại: " + selectedCategory + ". Lý do: \"" + reason + "\".",
+                                    "report"
+                            );
+                            // 2. Đẩy thông báo cảnh báo Realtime tới Chủ trọ sở hữu phòng (ẩn danh người báo cáo)
+                            if (room.getLandlordId() != null && !room.getLandlordId().trim().isEmpty()) {
+                                NotificationHelper.sendRealtimeNotification(
+                                        appCtx,
+                                        "LANDLORD",
+                                        room.getLandlordId().trim(),
+                                        "⚠️ Tin phòng của bạn vừa bị báo cáo (" + roomCode + ")",
+                                        "Tin đăng '" + roomTitle + "' vừa nhận phản ánh về: " + selectedCategory
+                                                + ". Quản trị viên đang xác minh; bạn có thể theo dõi trong mục Tin bị báo cáo.",
+                                        "report"
+                                );
+                            }
+                            // 3. Lưu thông báo xác nhận cục bộ cho Khách thuê
+                            NotificationHelper.addNotification(
+                                    appCtx,
+                                    "🚩 Đã gửi báo cáo vi phạm",
+                                    "Báo cáo về phòng '" + roomTitle + "' (" + selectedCategory
+                                            + ") đã được gửi tới Quản trị viên để xác minh.",
+                                    false
+                            );
+                            if (isAdded()) {
+                                try {
+                                    if (dialog.isShowing()) dialog.dismiss();
+                                } catch (Exception ignored) {}
+                                showToast("Đã gửi báo cáo vi phạm tới Quản trị viên để xác minh!");
+                            }
+                        }
+
+                        @Override
+                        public void onError(String errorMessage) {
+                            isSubmittingReport = false;
+                            if (isAdded()) {
+                                showToast(errorMessage != null ? errorMessage : "Không thể gửi báo cáo vi phạm");
+                            }
+                        }
+                    });
+                })
+                .show();
     }
 
     private void shareListing() {

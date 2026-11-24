@@ -1,15 +1,23 @@
 package com.project.homefinder.feature.landlord.rooms;
 
+import android.content.Context;
+import android.util.Log;
+
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
+import com.project.homefinder.core.data.model.Appointment;
 import com.project.homefinder.core.data.model.RentalRecord;
 import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.model.User;
+import com.project.homefinder.core.data.model.ViolationReport;
+import com.project.homefinder.core.data.repository.AppointmentRepository;
 import com.project.homefinder.core.data.repository.AuthRepository;
 import com.project.homefinder.core.data.repository.RentalRecordRepository;
+import com.project.homefinder.core.data.repository.ReportRepository;
 import com.project.homefinder.core.data.repository.RoomRepository;
+import com.project.homefinder.core.util.NotificationHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -20,6 +28,7 @@ import java.util.Locale;
 import javax.inject.Inject;
 
 import dagger.hilt.android.lifecycle.HiltViewModel;
+import dagger.hilt.android.qualifiers.ApplicationContext;
 
 @HiltViewModel
 public class LandlordRoomsViewModel extends ViewModel {
@@ -32,6 +41,9 @@ public class LandlordRoomsViewModel extends ViewModel {
     private final RoomRepository roomRepository;
     private final AuthRepository authRepository;
     private final RentalRecordRepository rentalRecordRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final ReportRepository reportRepository;
+    private final Context appContext;
 
     private final List<Room> allRoomsCache = new ArrayList<>();
 
@@ -62,19 +74,43 @@ public class LandlordRoomsViewModel extends ViewModel {
     private final MutableLiveData<String> _facilitiesSummary = new MutableLiveData<>("");
     public final LiveData<String> facilitiesSummary = _facilitiesSummary;
 
+    private final MutableLiveData<List<ViolationReport>> _reportedListings = new MutableLiveData<>(new ArrayList<>());
+    public final LiveData<List<ViolationReport>> reportedListings = _reportedListings;
+
+    private final MutableLiveData<Integer> _reportedCount = new MutableLiveData<>(0);
+    public final LiveData<Integer> reportedCount = _reportedCount;
+
+    private final MutableLiveData<java.util.Map<String, String>> _activeReportReasonMap =
+            new MutableLiveData<>(new java.util.HashMap<>());
+    public final LiveData<java.util.Map<String, String>> activeReportReasonMap = _activeReportReasonMap;
+
     private com.google.firebase.firestore.ListenerRegistration roomsListener;
+    private com.google.firebase.firestore.ListenerRegistration reportsListener;
+    private String observingReportsLandlordId = "";
 
     @Inject
-    public LandlordRoomsViewModel(RoomRepository roomRepository, AuthRepository authRepository, RentalRecordRepository rentalRecordRepository) {
+    public LandlordRoomsViewModel(RoomRepository roomRepository,
+                                  AuthRepository authRepository,
+                                  RentalRecordRepository rentalRecordRepository,
+                                  AppointmentRepository appointmentRepository,
+                                  ReportRepository reportRepository,
+                                  @ApplicationContext Context appContext) {
         this.roomRepository = roomRepository;
         this.authRepository = authRepository;
         this.rentalRecordRepository = rentalRecordRepository;
+        this.appointmentRepository = appointmentRepository;
+        this.reportRepository = reportRepository;
+        this.appContext = appContext;
         loadRooms();
+    }
+
+    public void consumeToastMessage() {
+        _toastMessage.setValue(null);
     }
 
     public void loadRooms() {
         User user = authRepository.getCurrentUserSession();
-        String landlordId = user != null ? user.getUserId() : "";
+        String landlordId = (user != null && user.getUserId() != null) ? user.getUserId().trim() : "";
 
         if (roomsListener != null) {
             roomsListener.remove();
@@ -98,6 +134,73 @@ public class LandlordRoomsViewModel extends ViewModel {
                 applyFilterAndSearch();
             }
         });
+
+        observeReportedListings(landlordId);
+    }
+
+    private void observeReportedListings(String landlordId) {
+        if (reportsListener != null && landlordId.equals(observingReportsLandlordId)) {
+            return;
+        }
+        removeReportsListener();
+        _reportedListings.postValue(new ArrayList<>());
+        _reportedCount.postValue(0);
+        _activeReportReasonMap.postValue(new java.util.HashMap<>());
+
+        observingReportsLandlordId = landlordId;
+        if (landlordId.isEmpty() || reportRepository == null) {
+            return;
+        }
+
+        reportsListener = reportRepository.observeReportsByLandlord(landlordId, new ReportRepository.Callback<List<ViolationReport>>() {
+            @Override
+            public void onSuccess(List<ViolationReport> result) {
+                List<ViolationReport> list = result != null ? result : new ArrayList<>();
+                int activeCount = 0;
+                java.util.Map<String, String> warningMap = new java.util.HashMap<>();
+                java.util.Map<String, Integer> severityMap = new java.util.HashMap<>();
+                for (ViolationReport r : list) {
+                    if (r == null) continue;
+                    if (r.isActionRequiredForLandlord()) {
+                        activeCount++;
+                        String rid = r.getTargetRoomId();
+                        if (!rid.isEmpty()) {
+                            int severity = r.isHiddenRoomStatus() ? 3
+                                    : (ViolationReport.STATUS_RESOLVED_WARNED.equalsIgnoreCase(r.getStatus()) ? 2 : 1);
+                            Integer prevSeverity = severityMap.get(rid);
+                            if (prevSeverity == null || severity > prevSeverity) {
+                                String prefix = severity == 3
+                                        ? "Tạm ẩn: "
+                                        : (severity == 2 ? "Cảnh cáo: " : "Bị báo cáo: ");
+                                String cat = !r.getReportCategory().isEmpty() ? r.getReportCategory() : "Cần kiểm tra";
+                                warningMap.put(rid, prefix + cat);
+                                severityMap.put(rid, severity);
+                            }
+                        }
+                    }
+                }
+                _reportedListings.postValue(list);
+                _reportedCount.postValue(activeCount);
+                _activeReportReasonMap.postValue(warningMap);
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                removeReportsListener();
+            }
+        });
+    }
+
+    private void removeReportsListener() {
+        if (reportsListener != null) {
+            reportsListener.remove();
+            reportsListener = null;
+        }
+        observingReportsLandlordId = "";
+    }
+
+    public List<Room> getAllCachedRooms() {
+        return new ArrayList<>(allRoomsCache);
     }
 
     public void setFilter(String filter) {
@@ -112,6 +215,21 @@ public class LandlordRoomsViewModel extends ViewModel {
 
     public void toggleListing(Room room, boolean isActive) {
         if (room == null) return;
+        String mod = room.getModerationStatus();
+        String st = room.getStatus();
+        if (isActive && ("HIDDEN".equalsIgnoreCase(mod) || "HIDDEN".equalsIgnoreCase(st))) {
+            room.setListingActive(false);
+            applyFilterAndSearch();
+            _toastMessage.setValue("Tin đang bị Admin tạm ẩn do vi phạm. Vui lòng bấm 'Sửa tin' để cập nhật thông tin và gửi duyệt mở lại.");
+            return;
+        }
+        if (isActive && ("PENDING_REVIEW".equalsIgnoreCase(mod) || "REJECTED".equalsIgnoreCase(mod)
+                || "PENDING_REVIEW".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(st))) {
+            room.setListingActive(false);
+            applyFilterAndSearch();
+            _toastMessage.setValue("Tin chưa được Admin phê duyệt, chưa thể bật hiển thị công khai.");
+            return;
+        }
         room.setListingActive(isActive);
 
         // Cập nhật trạng thái
@@ -144,6 +262,7 @@ public class LandlordRoomsViewModel extends ViewModel {
         if (room == null) return;
         room.setStatus("RENTED");
         room.setListingActive(false);
+        room.setAppointmentCount(0);
         room.setTenantName(tenantName != null ? tenantName.trim() : "Khách thuê");
         room.setTenantPhone(tenantPhone != null ? tenantPhone.trim() : "");
         room.setLeaseEndDate(leaseEndDate != null ? leaseEndDate.trim() : "15/11/2025");
@@ -175,19 +294,70 @@ public class LandlordRoomsViewModel extends ViewModel {
         updateCounts();
         applyFilterAndSearch();
 
+        final String safeRoomCode = (room.getRoomCode() != null && !room.getRoomCode().trim().isEmpty())
+                ? room.getRoomCode().trim() : "phòng trọ";
+
         roomRepository.updateRoom(room, new RoomRepository.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
-                // Đã lưu cập nhật
+                // Chỉ tự động hủy các lịch hẹn tồn đọng SAU KHI cập nhật phòng sang RENTED thành công trên Firestore
+                if (appointmentRepository != null && room.getId() != null && !room.getId().trim().isEmpty()) {
+                    appointmentRepository.cancelRemainingAppointmentsForRoom(
+                            room.getId(),
+                            room.getTenantPhone(),
+                            new AppointmentRepository.Callback<List<Appointment>>() {
+                                @Override
+                                public void onSuccess(List<Appointment> affectedOtherTenants) {
+                                    if (affectedOtherTenants == null || affectedOtherTenants.isEmpty()) {
+                                        return;
+                                    }
+                                    if (appContext != null) {
+                                        for (Appointment apt : affectedOtherTenants) {
+                                            if (apt == null || apt.getTenantId() == null || apt.getTenantId().trim().isEmpty()) {
+                                                continue;
+                                            }
+                                            String code = (apt.getBookingCode() != null && !apt.getBookingCode().trim().isEmpty())
+                                                    ? apt.getBookingCode().trim() : "";
+                                            String aptTitle = (apt.getRoomTitle() != null && !apt.getRoomTitle().trim().isEmpty())
+                                                    ? apt.getRoomTitle().trim()
+                                                    : (!apt.getRoomCode().trim().isEmpty() ? apt.getRoomCode().trim() : safeRoomCode);
+                                            String dateTime = (apt.getDateTimeFormatted() != null && !apt.getDateTimeFormatted().trim().isEmpty())
+                                                    ? " (" + apt.getDateTimeFormatted().trim() + ")" : "";
+                                            NotificationHelper.sendRealtimeNotification(
+                                                    appContext,
+                                                    "TENANT",
+                                                    apt.getTenantId(),
+                                                    "🏠 Phòng đã được cho thuê",
+                                                    "Lịch hẹn " + code + " xem '" + aptTitle + "'" + dateTime
+                                                            + " đã tự động hủy vì phòng vừa có người thuê. Mời bạn xem các phòng tương tự khác trên RentHub.",
+                                                    "appointment"
+                                            );
+                                        }
+                                    }
+                                    _toastMessage.postValue("Đã tự động hủy và thông báo tới "
+                                            + affectedOtherTenants.size()
+                                            + " khách có lịch hẹn sắp tới cho " + safeRoomCode + ".");
+                                }
+
+                                @Override
+                                public void onError(String errorMessage) {
+                                    Log.w("LandlordRoomsVM", "Không thể tự động hủy lịch hẹn tồn đọng cho " + safeRoomCode + ": " + errorMessage);
+                                    _toastMessage.postValue("Đã cho thuê " + safeRoomCode
+                                            + ", nhưng chưa thể tự động hủy các lịch hẹn còn lại. Vui lòng kiểm tra mục Lịch hẹn.");
+                                }
+                            });
+                }
             }
 
             @Override
             public void onError(String errorMessage) {
-                // Fallback nếu ngoại tuyến
+                Log.e("LandlordRoomsVM", "Lỗi cập nhật trạng thái RENTED cho phòng " + safeRoomCode + ": " + errorMessage);
+                _toastMessage.postValue("Không thể cập nhật trạng thái cho thuê lên máy chủ: "
+                        + (errorMessage != null ? errorMessage : "lỗi kết nối"));
             }
         });
 
-        _toastMessage.setValue("Đã xác nhận cho thuê phòng " + room.getRoomCode() + " cho khách " + room.getTenantName() + "!");
+        _toastMessage.setValue("Đã xác nhận cho thuê " + safeRoomCode + " cho khách " + room.getTenantName() + "!");
     }
 
     public void checkoutRoom(Room room, String note) {
@@ -430,5 +600,6 @@ public class LandlordRoomsViewModel extends ViewModel {
             roomsListener.remove();
             roomsListener = null;
         }
+        removeReportsListener();
     }
 }
