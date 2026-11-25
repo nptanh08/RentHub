@@ -310,7 +310,7 @@ public class HomeFragment extends BaseFragment<FragmentHomeBinding> {
         binding.navTabHome.setOnClickListener(v -> updateBottomNavSelection(0));
         binding.navTabFavorite.setOnClickListener(v -> {
             updateBottomNavSelection(1);
-            Navigation.findNavController(requireView()).navigate(R.id.action_home_to_favorites);
+            navigate(R.id.action_home_to_favorites);
         });
         binding.navTabMap.setOnClickListener(v -> {
             Bundle bundle = new Bundle();
@@ -319,7 +319,7 @@ public class HomeFragment extends BaseFragment<FragmentHomeBinding> {
         });
         binding.navTabCalendar.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_home_to_appointments);
+            navigate(R.id.action_home_to_appointments);
         });
         binding.navTabProfile.setOnClickListener(v -> {
             updateBottomNavSelection(3);

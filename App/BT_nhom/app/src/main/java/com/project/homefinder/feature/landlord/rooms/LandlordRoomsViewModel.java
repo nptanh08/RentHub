@@ -86,7 +86,9 @@ public class LandlordRoomsViewModel extends ViewModel {
 
     private com.google.firebase.firestore.ListenerRegistration roomsListener;
     private com.google.firebase.firestore.ListenerRegistration reportsListener;
+    private com.google.firebase.firestore.ListenerRegistration contractsListener;
     private String observingReportsLandlordId = "";
+    private String observingContractsLandlordId = "";
 
     @Inject
     public LandlordRoomsViewModel(RoomRepository roomRepository,
@@ -136,6 +138,40 @@ public class LandlordRoomsViewModel extends ViewModel {
         });
 
         observeReportedListings(landlordId);
+        observeLandlordContracts(landlordId);
+    }
+
+    private void observeLandlordContracts(String landlordId) {
+        if (contractsListener != null && landlordId.equals(observingContractsLandlordId)) {
+            return;
+        }
+        removeContractsListener();
+        observingContractsLandlordId = landlordId;
+        if (landlordId.isEmpty() || rentalRecordRepository == null) {
+            return;
+        }
+        contractsListener = rentalRecordRepository.observeRecordsForLandlord(landlordId,
+                new RentalRecordRepository.Callback<List<RentalRecord>>() {
+                    @Override
+                    public void onSuccess(List<RentalRecord> result) {}
+
+                    @Override
+                    public void onError(String errorMessage) {
+                        removeContractsListener();
+                    }
+                });
+    }
+
+    private void removeContractsListener() {
+        if (contractsListener != null) {
+            contractsListener.remove();
+            contractsListener = null;
+        }
+        observingContractsLandlordId = "";
+    }
+
+    public boolean hasPendingRentalOffer(String roomId) {
+        return rentalRecordRepository != null && rentalRecordRepository.hasPendingOfferForRoom(roomId);
     }
 
     private void observeReportedListings(String landlordId) {
@@ -258,6 +294,154 @@ public class LandlordRoomsViewModel extends ViewModel {
         _toastMessage.setValue(msg);
     }
 
+    /**
+     * Luồng cho thuê 2 chiều (dùng từ UI Chủ trọ):
+     * - Nếu có tenantId (hoặc tìm thấy tài khoản RentHub theo SĐT) -> tạo hợp đồng PENDING_CONFIRM chờ khách ký xác nhận.
+     * - Nếu là khách vãng lai chưa có tài khoản trên app -> kích hoạt cho thuê ngay (ACTIVE).
+     */
+    public void confirmRentalTwoWay(Room room, String tenantId, String tenantName, String tenantPhone,
+                                    String leaseEndDate, double deposit) {
+        if (room == null) return;
+        String st = room.getStatus();
+        String mod = room.getModerationStatus();
+        if ("RENTED".equalsIgnoreCase(st)) {
+            _toastMessage.postValue("Phòng này đã được cho thuê trước đó.");
+            return;
+        }
+        if ("HIDDEN".equalsIgnoreCase(st) || "HIDDEN".equalsIgnoreCase(mod)
+                || "REJECTED".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(mod)
+                || "PENDING_REVIEW".equalsIgnoreCase(st) || "PENDING_REVIEW".equalsIgnoreCase(mod)) {
+            _toastMessage.postValue("Phòng chưa được duyệt hiển thị công khai nên chưa thể gửi hợp đồng thuê.");
+            return;
+        }
+        String safeTenantId = tenantId != null ? tenantId.trim() : "";
+        if (!safeTenantId.isEmpty()) {
+            sendPendingRentalContract(room, safeTenantId, tenantName, tenantPhone, leaseEndDate, deposit);
+            return;
+        }
+        String safePhone = tenantPhone != null ? tenantPhone.trim() : "";
+        if (safePhone.isEmpty() || rentalRecordRepository == null) {
+            confirmRental(room, tenantName, tenantPhone, leaseEndDate, deposit);
+            return;
+        }
+        rentalRecordRepository.findTenantIdByPhone(safePhone, new RentalRecordRepository.Callback<String>() {
+            @Override
+            public void onSuccess(String foundUid) {
+                if (foundUid != null && !foundUid.trim().isEmpty()) {
+                    sendPendingRentalContract(room, foundUid.trim(), tenantName, tenantPhone, leaseEndDate, deposit);
+                } else {
+                    confirmRental(room, tenantName, tenantPhone, leaseEndDate, deposit);
+                }
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                confirmRental(room, tenantName, tenantPhone, leaseEndDate, deposit);
+            }
+        });
+    }
+
+    private void sendPendingRentalContract(Room room, String tenantId, String tenantName, String tenantPhone,
+                                           String leaseEndDate, double deposit) {
+        RentalRecord record = buildRentalRecord(room, tenantId, tenantName, tenantPhone, leaseEndDate, deposit,
+                RentalRecord.STATUS_PENDING_CONFIRM, "Đề nghị hợp đồng thuê chờ khách xác nhận ký");
+        final String safeRoomCode = (room.getRoomCode() != null && !room.getRoomCode().trim().isEmpty())
+                ? room.getRoomCode().trim() : "phòng trọ";
+        final String safeTenantName = record.getTenantName();
+
+        rentalRecordRepository.createPendingContractAtomically(record, new RentalRecordRepository.Callback<RentalRecord>() {
+            @Override
+            public void onSuccess(RentalRecord saved) {
+                if (appContext != null) {
+                    NotificationHelper.sendRealtimeNotification(
+                            appContext,
+                            "TENANT",
+                            tenantId,
+                            "📄 Bạn có hợp đồng thuê phòng mới!",
+                            "Chủ trọ " + saved.getLandlordName() + " vừa gửi đề nghị hợp đồng thuê "
+                                    + safeRoomCode + " (" + saved.getFormattedPrice() + ", cọc "
+                                    + saved.getFormattedDeposit() + "). Mở Tài khoản → Hợp đồng để xem & xác nhận ký ngay.",
+                            "contract"
+                    );
+                    NotificationHelper.addNotification(
+                            appContext,
+                            "📤 Đã gửi hợp đồng thuê " + safeRoomCode,
+                            "Đã gửi hợp đồng tới khách " + safeTenantName + ". Phòng sẽ tự khóa RENTED ngay khi khách xác nhận ký trên app.",
+                            true
+                    );
+                }
+                _toastMessage.postValue("Đã gửi hợp đồng thuê " + safeRoomCode + " cho " + safeTenantName + " — chờ khách xác nhận ký!");
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                _toastMessage.postValue(errorMessage != null && !errorMessage.isEmpty()
+                        ? errorMessage
+                        : "Không thể gửi hợp đồng lên máy chủ.");
+            }
+        });
+    }
+
+    private RentalRecord buildRentalRecord(Room room, String tenantId, String tenantName, String tenantPhone,
+                                           String leaseEndDate, double deposit, String status, String note) {
+        String todayStr = new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date());
+        String recordId = RentalRecordRepository.generateContractId();
+        String roomId = room.getId() != null ? room.getId() : ("ROOM_" + (room.getRoomCode() != null ? room.getRoomCode() : "GEN"));
+        String safeTenantName = (tenantName != null && !tenantName.trim().isEmpty()) ? tenantName.trim() : "Khách thuê";
+        String safeTenantPhone = tenantPhone != null ? tenantPhone.trim() : "";
+        String safeEndDate = (leaseEndDate != null && !leaseEndDate.trim().isEmpty()) ? leaseEndDate.trim() : RentalRecord.addMonthsToDate(todayStr, 6);
+        double resolvedDeposit = deposit >= 0 ? deposit : room.getPrice();
+
+        RentalRecord record = new RentalRecord(
+                recordId,
+                roomId,
+                room.getRoomCode() != null ? room.getRoomCode() : "P.---",
+                room.getAddress() != null && !room.getAddress().trim().isEmpty()
+                        ? room.getAddress().trim()
+                        : (room.getBuildingName() != null ? room.getBuildingName() : "Nhà trọ"),
+                safeTenantName,
+                safeTenantPhone,
+                todayStr,
+                safeEndDate,
+                room.getPrice(),
+                resolvedDeposit,
+                note
+        );
+        record.setStatus(status);
+        record.setRoomTitle(room.getTitle() != null ? room.getTitle().trim() : "");
+        if (tenantId != null && !tenantId.trim().isEmpty()) {
+            record.setTenantId(tenantId.trim());
+        }
+
+        User currentSessionUser = authRepository != null ? authRepository.getCurrentUserSession() : null;
+        String currentUid = currentSessionUser != null && currentSessionUser.getUserId() != null ? currentSessionUser.getUserId() : "";
+        String landlordName = (room.getLandlordName() != null && !room.getLandlordName().trim().isEmpty())
+                ? room.getLandlordName().trim()
+                : (currentSessionUser != null && currentSessionUser.getFullName() != null ? currentSessionUser.getFullName().trim() : "Chủ cơ sở RentHub");
+        String landlordPhone = (room.getLandlordPhone() != null && !room.getLandlordPhone().trim().isEmpty())
+                ? room.getLandlordPhone().trim()
+                : (currentSessionUser != null && currentSessionUser.getPhoneNumber() != null ? currentSessionUser.getPhoneNumber().trim() : "");
+
+        record.setLandlordId(room.getLandlordId() != null && !room.getLandlordId().isEmpty() ? room.getLandlordId() : currentUid);
+        record.setLandlordName(landlordName);
+        record.setLandlordPhone(landlordPhone);
+
+        StringBuilder utilSb = new StringBuilder();
+        if (room.getElectricityPrice() != null && !room.getElectricityPrice().trim().isEmpty()) {
+            utilSb.append("Điện ").append(room.getElectricityPrice().trim());
+        }
+        if (room.getWaterPrice() != null && !room.getWaterPrice().trim().isEmpty()) {
+            if (utilSb.length() > 0) utilSb.append(" • ");
+            utilSb.append("Nước ").append(room.getWaterPrice().trim());
+        }
+        if (room.getServiceFee() != null && !room.getServiceFee().trim().isEmpty()) {
+            if (utilSb.length() > 0) utilSb.append(" • ");
+            utilSb.append("DV ").append(room.getServiceFee().trim());
+        }
+        record.setUtilitiesInfo(utilSb.length() > 0 ? utilSb.toString() : "Theo thỏa thuận thực tế");
+        return record;
+    }
+
     public void confirmRental(Room room, String tenantName, String tenantPhone, String leaseEndDate, double deposit) {
         if (room == null) return;
         room.setStatus("RENTED");
@@ -266,29 +450,13 @@ public class LandlordRoomsViewModel extends ViewModel {
         room.setTenantName(tenantName != null ? tenantName.trim() : "Khách thuê");
         room.setTenantPhone(tenantPhone != null ? tenantPhone.trim() : "");
         room.setLeaseEndDate(leaseEndDate != null ? leaseEndDate.trim() : "15/11/2025");
-        room.setDeposit(deposit > 0 ? deposit : room.getPrice());
+        room.setDeposit(deposit >= 0 ? deposit : room.getPrice());
         room.setExpiringSoon(false);
 
         // Tạo bản ghi lưu vào hệ thống lịch sử thuê phòng
-        String todayStr = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date());
-        String recordId = "RR_" + System.currentTimeMillis();
-        String roomId = room.getId() != null ? room.getId() : ("ROOM_" + (room.getRoomCode() != null ? room.getRoomCode() : "GEN"));
-        RentalRecord record = new RentalRecord(
-                recordId,
-                roomId,
-                room.getRoomCode() != null ? room.getRoomCode() : "P.---",
-                room.getAddress() != null ? room.getAddress() : "Nhà trọ",
-                room.getTenantName(),
-                room.getTenantPhone(),
-                todayStr,
-                room.getLeaseEndDate(),
-                room.getPrice(),
-                room.getDeposit(),
-                "Hợp đồng thuê mới ký kết"
-        );
-        User currentSessionUser = authRepository.getCurrentUserSession();
-        String currentUid = currentSessionUser != null ? currentSessionUser.getUserId() : "";
-        record.setLandlordId(room.getLandlordId() != null && !room.getLandlordId().isEmpty() ? room.getLandlordId() : currentUid);
+        RentalRecord record = buildRentalRecord(room, null, room.getTenantName(), room.getTenantPhone(),
+                room.getLeaseEndDate(), room.getDeposit(), RentalRecord.STATUS_ACTIVE, "Hợp đồng thuê mới ký kết");
+        record.setConfirmedAt(System.currentTimeMillis());
         rentalRecordRepository.addRentalRecord(record);
 
         updateCounts();
@@ -300,6 +468,14 @@ public class LandlordRoomsViewModel extends ViewModel {
         roomRepository.updateRoom(room, new RoomRepository.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
+                if (appContext != null) {
+                    NotificationHelper.addNotification(
+                            appContext,
+                            "🔑 Cho thuê phòng thành công",
+                            "Phòng " + safeRoomCode + " đã bàn giao cho khách " + room.getTenantName() + ". Hạn HĐ: " + room.getLeaseEndDate() + ".",
+                            true
+                    );
+                }
                 // Chỉ tự động hủy các lịch hẹn tồn đọng SAU KHI cập nhật phòng sang RENTED thành công trên Firestore
                 if (appointmentRepository != null && room.getId() != null && !room.getId().trim().isEmpty()) {
                     appointmentRepository.cancelRemainingAppointmentsForRoom(
@@ -364,6 +540,8 @@ public class LandlordRoomsViewModel extends ViewModel {
         if (room == null) return;
         String roomId = room.getId() != null ? room.getId() : ("ROOM_" + (room.getRoomCode() != null ? room.getRoomCode() : "GEN"));
         String todayStr = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date());
+        RentalRecord activeRec = rentalRecordRepository.getActiveRecordByRoomId(roomId);
+        String tenantIdToNotify = (activeRec != null && activeRec.getTenantId() != null) ? activeRec.getTenantId().trim() : "";
 
         rentalRecordRepository.completeRental(roomId, todayStr, note != null ? note : "Khách đã trả phòng & hoàn cọc");
 
@@ -377,15 +555,34 @@ public class LandlordRoomsViewModel extends ViewModel {
         updateCounts();
         applyFilterAndSearch();
 
+        String code = room.getRoomCode() != null ? room.getRoomCode() : "phòng";
         roomRepository.updateRoom(room, new RoomRepository.Callback<Void>() {
             @Override
-            public void onSuccess(Void result) {}
+            public void onSuccess(Void result) {
+                if (appContext != null) {
+                    NotificationHelper.addNotification(
+                            appContext,
+                            "🔄 Trả phòng & Thanh lý thành công",
+                            "Phòng " + code + " đã hoàn tất thủ tục trả phòng và chuyển về trạng thái Còn trống.",
+                            true
+                    );
+                    if (!tenantIdToNotify.isEmpty()) {
+                        NotificationHelper.sendRealtimeNotification(
+                                appContext,
+                                "TENANT",
+                                tenantIdToNotify,
+                                "🔄 Hợp đồng thuê " + code + " đã thanh lý",
+                                "Chủ trọ đã xác nhận hoàn tất thủ tục trả phòng " + code + " vào ngày " + todayStr + ".",
+                                "contract"
+                        );
+                    }
+                }
+            }
 
             @Override
             public void onError(String errorMessage) {}
         });
 
-        String code = room.getRoomCode() != null ? room.getRoomCode() : "phòng";
         _toastMessage.setValue("Đã thanh lý hợp đồng & trả phòng " + code + ". Phòng đã sẵn sàng đón khách mới và lưu vào lịch sử.");
     }
 
@@ -601,5 +798,6 @@ public class LandlordRoomsViewModel extends ViewModel {
             roomsListener = null;
         }
         removeReportsListener();
+        removeContractsListener();
     }
 }

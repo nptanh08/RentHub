@@ -37,6 +37,7 @@ import dagger.hilt.android.AndroidEntryPoint;
 public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRoomsAdapter.OnRoomActionListener {
 
     public static final String ARG_PREFILL_RENTAL_ROOM_ID = "arg_prefill_rental_room_id";
+    public static final String ARG_PREFILL_TENANT_ID = "arg_prefill_tenant_id";
     public static final String ARG_PREFILL_TENANT_NAME = "arg_prefill_tenant_name";
     public static final String ARG_PREFILL_TENANT_PHONE = "arg_prefill_tenant_phone";
 
@@ -57,7 +58,29 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
         viewModel = new ViewModelProvider(this).get(LandlordRoomsViewModel.class);
 
         initViews();
+        registerRentalSheetResultListener();
         initObservers();
+    }
+
+    private void registerRentalSheetResultListener() {
+        getChildFragmentManager().setFragmentResultListener(
+                LandlordConfirmRentalBottomSheet.REQUEST_KEY_CONFIRM_RENTAL,
+                getViewLifecycleOwner(),
+                (requestKey, bundle) -> {
+                    if (bundle == null) return;
+                    Room targetRoom = null;
+                    try {
+                        targetRoom = (Room) bundle.getSerializable(LandlordConfirmRentalBottomSheet.RESULT_ROOM);
+                    } catch (Exception ignored) {}
+                    if (targetRoom == null) return;
+                    String tenantId = bundle.getString(LandlordConfirmRentalBottomSheet.RESULT_TENANT_ID, "");
+                    String tenantName = bundle.getString(LandlordConfirmRentalBottomSheet.RESULT_TENANT_NAME, "");
+                    String tenantPhone = bundle.getString(LandlordConfirmRentalBottomSheet.RESULT_TENANT_PHONE, "");
+                    String leaseEndDate = bundle.getString(LandlordConfirmRentalBottomSheet.RESULT_LEASE_END_DATE, "");
+                    double deposit = bundle.getDouble(LandlordConfirmRentalBottomSheet.RESULT_DEPOSIT, 0.0);
+                    viewModel.confirmRentalTwoWay(targetRoom, tenantId, tenantName, tenantPhone, leaseEndDate, deposit);
+                }
+        );
     }
 
     private void initViews() {
@@ -241,10 +264,7 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
     }
 
     private void setupBottomNavigation() {
-        binding.navTabDashboard.setOnClickListener(v -> {
-            NavController navController = Navigation.findNavController(requireView());
-            navController.navigate(R.id.action_rooms_to_dashboard);
-        });
+        binding.navTabDashboard.setOnClickListener(v -> navigateSafely(R.id.action_rooms_to_dashboard));
 
         binding.navTabMyRooms.setOnClickListener(v -> {
             // Đang ở màn hình Phòng trọ -> cuộn lên đầu danh sách và bung lại thanh tìm kiếm
@@ -252,15 +272,21 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
             binding.appBarLayout.setExpanded(true, true);
         });
 
-        binding.navTabAppointments.setOnClickListener(v -> {
-            NavController navController = Navigation.findNavController(requireView());
-            navController.navigate(R.id.action_rooms_to_appointments);
-        });
+        binding.navTabAppointments.setOnClickListener(v -> navigateSafely(R.id.action_rooms_to_appointments));
 
-        binding.navTabProfile.setOnClickListener(v -> {
+        binding.navTabProfile.setOnClickListener(v -> navigateSafely(R.id.action_rooms_to_profile));
+    }
+
+    private void navigateSafely(@androidx.annotation.IdRes int actionOrDestId) {
+        if (!isAdded() || getView() == null) return;
+        try {
             NavController navController = Navigation.findNavController(requireView());
-            navController.navigate(R.id.action_rooms_to_profile);
-        });
+            androidx.navigation.NavDestination current = navController.getCurrentDestination();
+            if (current != null && (current.getAction(actionOrDestId) != null
+                    || navController.getGraph().findNode(actionOrDestId) != null)) {
+                navController.navigate(actionOrDestId);
+            }
+        } catch (Exception ignored) {}
     }
 
     // --- XỬ LÝ SỰ KIỆN TỪ DANH SÁCH PHÒNG (LandlordRoomsAdapter.OnRoomActionListener) ---
@@ -335,37 +361,10 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
 
     @Override
     public void onCollectRent(Room room) {
-        if (room == null) return;
-        String tenantName = room.getTenantName() != null && !room.getTenantName().trim().isEmpty() ? room.getTenantName() : "Chưa cập nhật";
-        String phone = room.getTenantPhone() != null && !room.getTenantPhone().trim().isEmpty() ? room.getTenantPhone() : "";
-        String leaseEnd = room.getLeaseEndDate() != null && !room.getLeaseEndDate().trim().isEmpty() ? room.getLeaseEndDate() : "Chưa cập nhật";
-        RentHubDialog.builder(requireContext())
-                .setTheme(RentHubDialog.THEME_PRIMARY)
-                .setIcon("👤")
-                .setTitle("Thông tin khách thuê " + room.getRoomCode())
-                .setSubtitle("Thông tin hợp đồng thuê phòng hiện tại:")
-                .addInfoRow("Khách thuê", tenantName, true)
-                .addInfoRow("Số điện thoại", !phone.isEmpty() ? phone : "Chưa cập nhật")
-                .addInfoRow("Giá thuê ký kết", room.getFormattedPrice())
-                .addInfoRow("Hạn hợp đồng", leaseEnd)
-                .addInfoRow("Tiền cọc giữ phòng", room.getFormattedDeposit())
-                .setPrimaryButton("📞 Gọi khách thuê", dialog -> {
-                    if (phone.isEmpty()) {
-                        Toast.makeText(requireContext(), "Chưa có số điện thoại khách thuê", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    Intent callIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone));
-                    try {
-                        startActivity(callIntent);
-                    } catch (Exception e) {
-                        Toast.makeText(requireContext(), "SĐT khách thuê: " + phone, Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setSecondaryButton("Xem lịch sử thuê", dialog -> {
-                    LandlordRentalHistoryBottomSheet historySheet = LandlordRentalHistoryBottomSheet.newInstance(room);
-                    historySheet.show(getChildFragmentManager(), "rental_history_sheet");
-                })
-                .show();
+        if (room == null || !isAdded() || isStateSaved()) return;
+        if (getChildFragmentManager().findFragmentByTag("landlord_monthly_bills_sheet") != null) return;
+        LandlordMonthlyBillsBottomSheet sheet = LandlordMonthlyBillsBottomSheet.newInstance(room);
+        sheet.show(getChildFragmentManager(), "landlord_monthly_bills_sheet");
     }
 
     @Override
@@ -385,12 +384,6 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
                 .addInfoRow("Khấu trừ thiệt hại", "0 đ (Bàn giao tốt)")
                 .setPrimaryButton("Xác nhận trả phòng & Lưu lịch sử", dialog -> {
                     viewModel.checkoutRoom(room, "Khách " + tenant + " đã trả phòng");
-                    com.project.homefinder.core.util.NotificationHelper.addNotification(
-                            requireContext(),
-                            "🔄 Trả phòng & Thanh lý thành công",
-                            "Phòng " + code + " đã hoàn tất thủ tục trả phòng và chuyển về trạng thái Còn trống.",
-                            true
-                    );
                 })
                 .setSecondaryButton("Hủy bỏ", null)
                 .show();
@@ -413,27 +406,36 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
                 .show();
     }
 
-    private void maybeOpenPrefilledRentalSheet(List<Room> rooms) {
+    private void maybeOpenPrefilledRentalSheet(List<Room> ignoredFilteredRooms) {
         Bundle args = getArguments();
-        if (args == null || !args.containsKey(ARG_PREFILL_RENTAL_ROOM_ID) || rooms == null || rooms.isEmpty()) {
+        List<Room> allRooms = viewModel != null ? viewModel.getAllCachedRooms() : null;
+        if (args == null || !args.containsKey(ARG_PREFILL_RENTAL_ROOM_ID) || allRooms == null || allRooms.isEmpty()) {
             return;
         }
         String targetRoomId = args.getString(ARG_PREFILL_RENTAL_ROOM_ID);
+        String tenantId = args.getString(ARG_PREFILL_TENANT_ID);
         String tenantName = args.getString(ARG_PREFILL_TENANT_NAME);
         String tenantPhone = args.getString(ARG_PREFILL_TENANT_PHONE);
         if (targetRoomId == null || targetRoomId.trim().isEmpty()) {
             args.remove(ARG_PREFILL_RENTAL_ROOM_ID);
             return;
         }
-        for (Room r : rooms) {
+        for (Room r : allRooms) {
             if (r != null && targetRoomId.trim().equals(r.getId())) {
                 args.remove(ARG_PREFILL_RENTAL_ROOM_ID);
+                args.remove(ARG_PREFILL_TENANT_ID);
                 args.remove(ARG_PREFILL_TENANT_NAME);
                 args.remove(ARG_PREFILL_TENANT_PHONE);
-                if ("RENTED".equalsIgnoreCase(r.getStatus())) {
+                String st = r.getStatus();
+                String mod = r.getModerationStatus();
+                if ("RENTED".equalsIgnoreCase(st)) {
                     Toast.makeText(requireContext(), "Phòng " + (r.getRoomCode() != null ? r.getRoomCode() : "") + " đã được cho thuê rồi.", Toast.LENGTH_SHORT).show();
+                } else if ("HIDDEN".equalsIgnoreCase(st) || "HIDDEN".equalsIgnoreCase(mod)
+                        || "REJECTED".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(mod)
+                        || "PENDING_REVIEW".equalsIgnoreCase(st) || "PENDING_REVIEW".equalsIgnoreCase(mod)) {
+                    Toast.makeText(requireContext(), "Phòng chưa được duyệt hiển thị công khai nên chưa thể gửi hợp đồng thuê.", Toast.LENGTH_SHORT).show();
                 } else {
-                    openConfirmRentalSheet(r, tenantName, tenantPhone);
+                    openConfirmRentalSheet(r, tenantId, tenantName, tenantPhone);
                 }
                 return;
             }
@@ -442,21 +444,22 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
 
     @Override
     public void onConfirmRental(Room room) {
-        openConfirmRentalSheet(room, null, null);
+        if (room == null) return;
+        String st = room.getStatus();
+        String mod = room.getModerationStatus();
+        if ("HIDDEN".equalsIgnoreCase(st) || "HIDDEN".equalsIgnoreCase(mod)
+                || "REJECTED".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(mod)
+                || "PENDING_REVIEW".equalsIgnoreCase(st) || "PENDING_REVIEW".equalsIgnoreCase(mod)) {
+            Toast.makeText(requireContext(), "Phòng chưa được duyệt hiển thị công khai nên chưa thể chốt cho thuê.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        openConfirmRentalSheet(room, null, null, null);
     }
 
-    private void openConfirmRentalSheet(Room room, String prefillTenantName, String prefillTenantPhone) {
+    private void openConfirmRentalSheet(Room room, String prefillTenantId, String prefillTenantName, String prefillTenantPhone) {
         if (room == null || !isAdded()) return;
-        LandlordConfirmRentalBottomSheet bottomSheet = LandlordConfirmRentalBottomSheet.newInstance(room, prefillTenantName, prefillTenantPhone);
-        bottomSheet.setOnRentalConfirmedListener((targetRoom, tenantName, tenantPhone, leaseEndDate, deposit) -> {
-            viewModel.confirmRental(targetRoom, tenantName, tenantPhone, leaseEndDate, deposit);
-            com.project.homefinder.core.util.NotificationHelper.addNotification(
-                    requireContext(),
-                    "🔑 Cho thuê phòng thành công",
-                    "Phòng " + (targetRoom.getRoomCode() != null ? targetRoom.getRoomCode() : "") + " đã bàn giao cho khách " + tenantName + ". Hạn HĐ: " + leaseEndDate + ".",
-                    true
-            );
-        });
+        LandlordConfirmRentalBottomSheet bottomSheet =
+                LandlordConfirmRentalBottomSheet.newInstance(room, prefillTenantId, prefillTenantName, prefillTenantPhone);
         bottomSheet.show(getChildFragmentManager(), "confirm_rental_sheet");
     }
 
@@ -506,6 +509,19 @@ public class LandlordRoomsFragment extends Fragment implements LandlordGroupedRo
                     .setSubtitle(code + " hiện đang có " + room.getAppointmentCount() + " lịch hẹn xem phòng từ khách thuê chưa được xử lý. Vui lòng phản hồi hoặc hủy lịch hẹn trước khi xóa.")
                     .addInfoRow("Mã phòng", code)
                     .addInfoRow("Lịch hẹn chờ duyệt", room.getAppointmentCount() + " cuộc hẹn")
+                    .setPrimaryButton("Đã hiểu", null)
+                    .show();
+            return;
+        }
+
+        // Ràng buộc 2b: Phòng đang có đề nghị hợp đồng chờ khách ký xác nhận
+        if (viewModel != null && viewModel.hasPendingRentalOffer(room.getId())) {
+            RentHubDialog.builder(requireContext())
+                    .setTheme(RentHubDialog.THEME_WARNING)
+                    .setIcon("📄")
+                    .setTitle("Không thể xóa phòng đang chờ ký hợp đồng")
+                    .setSubtitle(code + " hiện đang có đề nghị hợp đồng thuê chờ khách xác nhận. Vui lòng hủy đề nghị trong mục Hợp đồng trước khi xóa phòng.")
+                    .addInfoRow("Mã phòng", code)
                     .setPrimaryButton("Đã hiểu", null)
                     .show();
             return;

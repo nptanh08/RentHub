@@ -2,9 +2,11 @@ package com.project.homefinder.core.data.model;
 
 import com.google.firebase.firestore.Exclude;
 import com.google.firebase.firestore.IgnoreExtraProperties;
+import com.google.firebase.firestore.ServerTimestamp;
 
 import java.io.Serializable;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +30,10 @@ public class Appointment implements Serializable {
     public static final long CANCEL_DEADLINE_MILLIS = 2L * 60L * 60L * 1000L;
     public static final int CANCEL_DEADLINE_HOURS = 2;
     public static final int MIN_CANCEL_REASON_LENGTH = 5;
+
+    /** Thời hạn tối đa chờ chủ nhà duyệt lịch hẹn trước khi hệ thống tự động hủy (2 giờ). */
+    public static final int PENDING_APPROVAL_TIMEOUT_HOURS = 2;
+    public static final long PENDING_APPROVAL_TIMEOUT_MILLIS = PENDING_APPROVAL_TIMEOUT_HOURS * 60L * 60L * 1000L;
 
     private static final Pattern DATE_PATTERN = Pattern.compile("(\\d{1,2})/(\\d{1,2})/(\\d{4})");
     private static final Pattern TIME_PATTERN = Pattern.compile("(\\d{1,2}):(\\d{2})");
@@ -59,6 +65,8 @@ public class Appointment implements Serializable {
     private String note;
     private String status; // pending, confirmed, cancel_requested, completed, cancelled
     private long createdAt;
+    @ServerTimestamp
+    private Date serverCreatedAt;
 
     // Thời gian lịch hẹn dạng epoch millis & thông tin hoàn thành / hủy lịch có xác nhận 2 bên
     private long appointmentTimestamp;
@@ -300,6 +308,14 @@ public class Appointment implements Serializable {
         this.createdAt = createdAt;
     }
 
+    public Date getServerCreatedAt() {
+        return serverCreatedAt;
+    }
+
+    public void setServerCreatedAt(Date serverCreatedAt) {
+        this.serverCreatedAt = serverCreatedAt;
+    }
+
     public String getTenantSchool() {
         return tenantSchool != null ? tenantSchool : "";
     }
@@ -509,5 +525,88 @@ public class Appointment implements Serializable {
             return ROLE_TENANT.equalsIgnoreCase(cancelRequestedBy);
         }
         return false;
+    }
+
+    @Exclude
+    public boolean isPendingStatus() {
+        return status == null || status.trim().isEmpty() || STATUS_PENDING.equalsIgnoreCase(status);
+    }
+
+    @Exclude
+    private long resolveCreatedAtMillis() {
+        if (serverCreatedAt != null && serverCreatedAt.getTime() > 0L) {
+            return serverCreatedAt.getTime();
+        }
+        return createdAt > 0L ? createdAt : 0L;
+    }
+
+    /**
+     * Thời điểm hết hạn chờ duyệt của lịch hẹn PENDING:
+     * Lấy mốc sớm hơn giữa (serverCreatedAt/createdAt + 2 giờ) và thời điểm xem phòng dự kiến.
+     */
+    @Exclude
+    public long getPendingExpiryTimestampMillis() {
+        long baseCreated = resolveCreatedAtMillis();
+        long approvalDeadline = baseCreated > 0L ? (baseCreated + PENDING_APPROVAL_TIMEOUT_MILLIS) : 0L;
+        long aptMillis = resolveAppointmentTimestampMillis();
+        if (approvalDeadline > 0L && aptMillis > 0L) {
+            return Math.min(approvalDeadline, aptMillis);
+        }
+        return approvalDeadline > 0L ? approvalDeadline : aptMillis;
+    }
+
+    /**
+     * Kiểm tra lịch hẹn đang PENDING đã quá hạn chờ duyệt (quá 2 giờ từ lúc đặt hoặc đã quá giờ xem phòng) hay chưa.
+     */
+    @Exclude
+    public boolean isPendingApprovalExpired(long nowMillis) {
+        if (!isPendingStatus()) return false;
+        long expiryMillis = getPendingExpiryTimestampMillis();
+        return expiryMillis > 0L && nowMillis >= expiryMillis;
+    }
+
+    @Exclude
+    public long getPendingRemainingMillis(long nowMillis) {
+        if (!isPendingStatus()) return -1L;
+        long expiryMillis = getPendingExpiryTimestampMillis();
+        if (expiryMillis <= 0L) return -1L;
+        long rawRemaining = Math.max(0L, expiryMillis - nowMillis);
+        long baseCreated = resolveCreatedAtMillis();
+        if (baseCreated > 0L) {
+            // Chặn sai lệch đồng hồ client để không hiển thị vượt quá giới hạn 2 giờ
+            return Math.min(rawRemaining, PENDING_APPROVAL_TIMEOUT_MILLIS);
+        }
+        // Dữ liệu cũ không có createdAt: chỉ hiện đếm ngược khi giờ xem phòng còn trong vòng 2 giờ
+        return rawRemaining <= PENDING_APPROVAL_TIMEOUT_MILLIS ? rawRemaining : -1L;
+    }
+
+    @Exclude
+    public String getAutoExpireCancelReason(long nowMillis) {
+        if (isPastAppointment(nowMillis)) {
+            return "Tự động hủy: Đã quá thời gian xem phòng dự kiến nhưng chủ nhà chưa xác nhận.";
+        }
+        return "Tự động hủy: Chủ nhà không phản hồi duyệt lịch trong vòng "
+                + PENDING_APPROVAL_TIMEOUT_HOURS + " giờ.";
+    }
+
+    @Exclude
+    public String formatPendingAutoCancelHint(long nowMillis) {
+        long remaining = getPendingRemainingMillis(nowMillis);
+        if (remaining < 0L) {
+            return "⏳ Tự động hủy nếu chủ nhà không duyệt trong vòng " + PENDING_APPROVAL_TIMEOUT_HOURS + " giờ";
+        }
+        if (remaining == 0L) {
+            return "⏳ Đã quá hạn duyệt — hệ thống đang tự động hủy lịch hẹn...";
+        }
+        long totalMinutes = (remaining + 59_999L) / 60_000L;
+        long hours = totalMinutes / 60L;
+        long mins = totalMinutes % 60L;
+        if (hours > 0L && mins > 0L) {
+            return "⏳ Tự động hủy sau " + hours + "g " + mins + "p nếu chưa được duyệt";
+        }
+        if (hours > 0L) {
+            return "⏳ Tự động hủy sau " + hours + " giờ nếu chưa được duyệt";
+        }
+        return "⏳ Tự động hủy sau " + Math.max(1L, mins) + " phút nếu chưa được duyệt";
     }
 }

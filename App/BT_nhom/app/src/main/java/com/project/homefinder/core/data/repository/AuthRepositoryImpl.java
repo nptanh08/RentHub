@@ -309,6 +309,7 @@ public class AuthRepositoryImpl implements AuthRepository {
         if (marketRepository != null) marketRepository.clearSessionCache();
         if (rentalRecordRepository != null) rentalRecordRepository.clearSessionCache();
         RentalRecordRepository.getInstance().clearSessionCache();
+        MonthlyBillRepository.getInstance().clearSessionCache();
         com.project.homefinder.core.util.NotificationHelper.stopRealtimeListener();
         prefs.edit().clear().commit();
     }

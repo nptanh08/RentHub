@@ -131,12 +131,17 @@ public class AppointmentAdapter extends RecyclerView.Adapter<AppointmentAdapter.
             binding.btnActionPrimary.setOnClickListener(null);
 
             if (Appointment.STATUS_PENDING.equalsIgnoreCase(status)) {
-                // Chờ xác nhận (Màu vàng amber)
+                // Chờ xác nhận (Màu vàng amber) + hiển thị đếm ngược tự động hủy sau 2 giờ nếu chưa duyệt
                 binding.layoutStatusBadge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFF8E1")));
                 binding.ivStatusIcon.setImageResource(R.drawable.ic_schedule);
                 binding.ivStatusIcon.setImageTintList(ColorStateList.valueOf(Color.parseColor("#E65100")));
                 binding.tvStatusText.setText("Chờ chủ nhà xác nhận");
                 binding.tvStatusText.setTextColor(Color.parseColor("#E65100"));
+
+                binding.tvCancelReasonBanner.setVisibility(View.VISIBLE);
+                binding.tvCancelReasonBanner.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFF8E1")));
+                binding.tvCancelReasonBanner.setTextColor(Color.parseColor("#E65100"));
+                binding.tvCancelReasonBanner.setText(item.formatPendingAutoCancelHint(System.currentTimeMillis()));
 
                 // Nút 1: Hủy lịch hẹn
                 binding.btnActionSecondary.setVisibility(View.VISIBLE);

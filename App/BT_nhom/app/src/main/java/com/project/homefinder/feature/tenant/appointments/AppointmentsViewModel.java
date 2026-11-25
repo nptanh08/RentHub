@@ -78,8 +78,12 @@ public class AppointmentsViewModel extends BaseViewModel {
         User user = authRepository.getCurrentUserSession();
         String tenantId = (user != null && user.getUserId() != null) ? user.getUserId().trim() : "";
 
-        // Nếu đang lắng nghe đúng tài khoản hiện tại thì giữ nguyên kết nối realtime
+        // Nếu đang lắng nghe đúng tài khoản hiện tại -> giữ kết nối realtime, đồng thời quét lại lịch chờ duyệt quá hạn sau khi máy thức dậy từ Doze
         if (appointmentsListener != null && tenantId.equals(observingTenantId)) {
+            if (appointmentRepository != null && !allAppointmentsList.isEmpty()) {
+                appointmentRepository.expireOverduePendingAppointments(allAppointmentsList);
+                applyCurrentFilter();
+            }
             return;
         }
 

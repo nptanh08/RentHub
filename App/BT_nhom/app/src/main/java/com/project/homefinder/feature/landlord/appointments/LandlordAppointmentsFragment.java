@@ -504,6 +504,10 @@ public class LandlordAppointmentsFragment extends Fragment {
             bundle.putString(com.project.homefinder.feature.landlord.rooms.LandlordRoomsFragment.ARG_PREFILL_RENTAL_ROOM_ID,
                     appointment.getRoomId().trim());
         }
+        if (appointment.getTenantId() != null && !appointment.getTenantId().trim().isEmpty()) {
+            bundle.putString(com.project.homefinder.feature.landlord.rooms.LandlordRoomsFragment.ARG_PREFILL_TENANT_ID,
+                    appointment.getTenantId().trim());
+        }
         if (appointment.getTenantName() != null) {
             bundle.putString(com.project.homefinder.feature.landlord.rooms.LandlordRoomsFragment.ARG_PREFILL_TENANT_NAME,
                     appointment.getTenantName().trim());

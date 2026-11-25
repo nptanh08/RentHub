@@ -40,5 +40,7 @@ public interface AppointmentRepository {
 
     ListenerRegistration observeAppointmentsForLandlord(String landlordId, Callback<List<Appointment>> callback);
 
+    default void expireOverduePendingAppointments(List<Appointment> appointments) {}
+
     void clearSessionCache();
 }

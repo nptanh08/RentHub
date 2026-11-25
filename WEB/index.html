@@ -57,6 +57,21 @@
       ::-webkit-scrollbar-thumb:hover {
         background: #94A3B8;
       }
+      @media print {
+        html, body, #root {
+          height: auto !important;
+          overflow: visible !important;
+          background: #FFFFFF !important;
+        }
+        aside, header, .no-print {
+          display: none !important;
+        }
+        main, main > div {
+          overflow: visible !important;
+          height: auto !important;
+          padding: 0 !important;
+        }
+      }
     </style>
   </head>
   <body class="bg-slate-50 text-slate-800 antialiased min-h-screen">

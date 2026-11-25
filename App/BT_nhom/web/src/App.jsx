@@ -5,7 +5,8 @@ import {
   ArrowUpRight, Lock, Unlock, 
   MapPin, ChevronRight, Check, X,
   TrendingUp, Download, Sparkles, AlertCircle,
-  Flag, EyeOff, ShieldAlert
+  Flag, EyeOff, ShieldAlert, Calendar, FileText,
+  Receipt, Printer, ArrowLeftRight, Phone, Mail
 } from 'lucide-react';
 import { 
   refreshAllFromFirestore,
@@ -13,12 +14,16 @@ import {
   subscribeLandlords,
   subscribeReports,
   subscribeUsers,
+  subscribeAppointments,
+  subscribeRentalRecords,
+  subscribeMonthlyBills,
   approveRoomInFirestore,
   rejectRoomInFirestore,
   hideRoomInFirestore,
   confirmLandlordGuaranteeInFirestore,
   resolveReportInFirestore,
-  toggleBanUserInFirestore
+  toggleBanUserInFirestore,
+  updateUserRoleInFirestore
 } from './firebaseService';
 
 export default function App() {
@@ -32,25 +37,41 @@ export default function App() {
   const [landlords, setLandlords] = useState([]);
   const [reports, setReports] = useState([]);
   const [users, setUsers] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [rentalRecords, setRentalRecords] = useState([]);
+  const [monthlyBills, setMonthlyBills] = useState([]);
 
   // Filter & Search States
   const [roomFilter, setRoomFilter] = useState('ALL');
   const [reportFilter, setReportFilter] = useState('PENDING'); // PENDING | PROCESSED | ALL
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
+  const [userStatusFilter, setUserStatusFilter] = useState('ALL'); // ALL | ACTIVE | BANNED
   const [userSearch, setUserSearch] = useState('');
   const [selectedRoomModal, setSelectedRoomModal] = useState(null);
   const [rejectModalRoom, setRejectModalRoom] = useState(null);
   const [rejectReasonInput, setRejectReasonInput] = useState('');
+  const [selectedUserModal, setSelectedUserModal] = useState(null);
+  const [banModalUser, setBanModalUser] = useState(null);
+  const [banReasonInput, setBanReasonInput] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
   const [processingRoomId, setProcessingRoomId] = useState(null);
   const [processingReportId, setProcessingReportId] = useState(null);
+  const [processingUserId, setProcessingUserId] = useState(null);
 
   // 1. KẾT NỐI REALTIME FIREBASE FIRESTORE (ZERO MOCK FALLBACK)
+  const [currentTimeMs, setCurrentTimeMs] = useState(() => Date.now());
   const seenReportIdsRef = useRef(new Set());
   const reportsLoadedOnceRef = useRef(false);
   const toastTimerRef = useRef(null);
 
+  const showToast = (msg, durationMs = 3500) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), durationMs);
+  };
+
   useEffect(() => {
+    const clockTimer = setInterval(() => setCurrentTimeMs(Date.now()), 60_000);
     // Dọn dẹp mọi dữ liệu cache cũ trong localStorage nếu còn tồn tại
     try {
       localStorage.removeItem('renthub_rooms');
@@ -93,20 +114,30 @@ export default function App() {
       setUsers(Array.isArray(data) ? data : []);
     });
 
+    const unsubAppointments = subscribeAppointments(data => {
+      setAppointments(Array.isArray(data) ? data : []);
+    });
+
+    const unsubContracts = subscribeRentalRecords(data => {
+      setRentalRecords(Array.isArray(data) ? data : []);
+    });
+
+    const unsubBills = subscribeMonthlyBills(data => {
+      setMonthlyBills(Array.isArray(data) ? data : []);
+    });
+
     return () => {
+      clearInterval(clockTimer);
       unsubRooms();
       unsubLandlords();
       unsubReports();
       unsubUsers();
+      unsubAppointments();
+      unsubContracts();
+      unsubBills();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
-
-  const showToast = (msg, durationMs = 3500) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), durationMs);
-  };
 
   // 1. MODERATION ACTIONS
   const handleApproveRoom = async (roomId) => {
@@ -216,31 +247,221 @@ export default function App() {
     }
   };
 
-  // 4. USER BAN / UNBAN
-  const handleToggleBanUser = async (userId) => {
-    const targetUser = users.find(u => u.id === userId);
-    const newStatus = targetUser?.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE';
-    const ok = await toggleBanUserInFirestore(userId, newStatus);
-    if (!ok) {
-      showToast("❌ Không thể cập nhật trạng thái tài khoản lên Firebase.");
-      return;
+  // 4. USER MANAGEMENT ACTIONS (BAN / UNBAN / ROLE SWITCH)
+  const handleRequestToggleBanUser = (user) => {
+    if (!user || user.role === 'ADMIN' || processingUserId) return;
+    if (user.status === 'ACTIVE') {
+      setBanModalUser(user);
+      setBanReasonInput('');
+    } else {
+      handleExecuteToggleBanUser(user.id, 'ACTIVE', '');
     }
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: newStatus } : u));
-    showToast(newStatus === 'BANNED' ? `⛔ Đã khóa tài khoản trên Firebase` : `✅ Đã mở khóa tài khoản trên Firebase`);
   };
 
-  // Tính toán thống kê Analytics thực tế 100% từ dữ liệu Cloud Firestore
+  const handleExecuteToggleBanUser = async (userId, newStatus, reason = '') => {
+    if (!userId || processingUserId) return;
+    setProcessingUserId(userId);
+    try {
+      const ok = await toggleBanUserInFirestore(userId, newStatus, reason);
+      if (!ok) {
+        showToast("❌ Không thể cập nhật trạng thái tài khoản lên Firebase.");
+        return;
+      }
+      const now = Date.now();
+      const appliedReason = newStatus === 'BANNED' ? (reason.trim() || 'Vi phạm chính sách cộng đồng RentHub.') : '';
+      const todayStr = new Date(now).toLocaleDateString('vi-VN');
+      setUsers(prev => prev.map(u => u.id === userId ? {
+        ...u,
+        status: newStatus,
+        banReason: appliedReason,
+        bannedAt: newStatus === 'BANNED' ? now : null,
+        bannedAtFormatted: newStatus === 'BANNED' ? todayStr : null
+      } : u));
+      setSelectedUserModal(prev => prev && prev.id === userId ? {
+        ...prev,
+        status: newStatus,
+        banReason: appliedReason,
+        bannedAt: newStatus === 'BANNED' ? now : null,
+        bannedAtFormatted: newStatus === 'BANNED' ? todayStr : null
+      } : prev);
+      setBanModalUser(null);
+      setBanReasonInput('');
+      showToast(newStatus === 'BANNED'
+        ? "⛔ Đã khóa tài khoản trên Firebase & gửi thông báo tới người dùng."
+        : "✅ Đã mở khóa tài khoản trên Firebase & khôi phục quyền đăng nhập.");
+    } finally {
+      setProcessingUserId(null);
+    }
+  };
+
+  const handleSwitchUserRole = async (user, nextRole) => {
+    if (!user || user.role === 'ADMIN' || user.role === nextRole || processingUserId) return;
+    setProcessingUserId(user.id);
+    try {
+      const ok = await updateUserRoleInFirestore(user.id, nextRole);
+      if (!ok) {
+        showToast("❌ Không thể cập nhật vai trò người dùng lên Firebase.");
+        return;
+      }
+      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: nextRole } : u));
+      setSelectedUserModal(prev => prev && prev.id === user.id ? { ...prev, role: nextRole } : prev);
+      showToast(`🔄 Đã chuyển vai trò ${user.fullName} sang ${nextRole === 'LANDLORD' ? 'Chủ trọ cơ sở' : 'Khách thuê sinh viên'}!`);
+    } finally {
+      setProcessingUserId(null);
+    }
+  };
+
+  const downloadCsvWithBom = (filename, headers, rows) => {
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvLines = [
+      headers.map(escapeCell).join(','),
+      ...rows.map(row => row.map(escapeCell).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const getUserActivitySummary = (user) => {
+    if (!user) return null;
+    const uid = user.id;
+    const ownedRooms = rooms.filter(r => r.landlordId === uid);
+    const approvedOwnedRooms = ownedRooms.filter(r => r.status === 'APPROVED').length;
+    const rentedOwnedRooms = ownedRooms.filter(r => r.occupancyStatus === 'RENTED').length;
+
+    const userAppointments = appointments.filter(a =>
+      user.role === 'LANDLORD' ? a.landlordId === uid : (a.tenantId === uid || a.userId === uid)
+    );
+    const userContracts = rentalRecords.filter(c =>
+      user.role === 'LANDLORD' ? c.landlordId === uid : c.tenantId === uid
+    );
+    const activeContracts = userContracts.filter(c =>
+      ['ACTIVE', 'RENEWAL_REQUESTED', 'CHECKOUT_REQUESTED'].includes((c.status || '').toUpperCase())
+    ).length;
+
+    const userBills = monthlyBills.filter(b =>
+      user.role === 'LANDLORD' ? b.landlordId === uid : b.tenantId === uid
+    );
+    const paidBills = userBills.filter(b => (b.status || '').toUpperCase() === 'PAID');
+    const unpaidBills = userBills.filter(b => (b.status || '').toUpperCase() !== 'PAID');
+    const paidBillsSum = paidBills.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+
+    const userReports = reports.filter(r =>
+      user.role === 'LANDLORD' ? r.landlordId === uid : r.reporterId === uid
+    );
+
+    return {
+      ownedRoomsCount: ownedRooms.length,
+      approvedOwnedRooms,
+      rentedOwnedRooms,
+      appointmentsCount: userAppointments.length,
+      contractsCount: userContracts.length,
+      activeContracts,
+      billsCount: userBills.length,
+      paidBillsCount: paidBills.length,
+      unpaidBillsCount: unpaidBills.length,
+      paidBillsSum,
+      reportsCount: userReports.length
+    };
+  };
+
+  // Danh sách người dùng đã lọc (Tab 3)
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return [...users]
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .filter(u => userRoleFilter === 'ALL' || u.role === userRoleFilter)
+      .filter(u => userStatusFilter === 'ALL' || u.status === userStatusFilter)
+      .filter(u => {
+        if (!q) return true;
+        const name = (u.fullName || '').toLowerCase();
+        const email = (u.email || '').toLowerCase();
+        const phone = (u.phoneNumber || u.phone || '').toLowerCase();
+        const uid = (u.id || '').toLowerCase();
+        return name.includes(q) || email.includes(q) || phone.includes(q) || uid.includes(q);
+      });
+  }, [users, userRoleFilter, userStatusFilter, userSearch]);
+
+  // Tính toán thống kê Analytics thực tế 100% từ toàn bộ dữ liệu Cloud Firestore
   const analyticsStats = useMemo(() => {
     const totalRooms = rooms.length;
     const approvedRooms = rooms.filter(r => r.status === 'APPROVED').length;
+    const pendingRooms = rooms.filter(r => r.status === 'PENDING_REVIEW').length;
+    const hiddenRooms = rooms.filter(r => r.status === 'HIDDEN').length;
     const rejectedRooms = rooms.filter(r => r.status === 'REJECTED').length;
+    const rentedRooms = rooms.filter(r => r.occupancyStatus === 'RENTED').length;
+    const availableApprovedRooms = rooms.filter(r => r.status === 'APPROVED' && r.occupancyStatus !== 'RENTED').length;
     const decidedRooms = approvedRooms + rejectedRooms;
     const approvalRate = decidedRooms > 0 ? ((approvedRooms / decidedRooms) * 100).toFixed(1) : '0.0';
+    const occupancyRate = totalRooms > 0 ? Math.round((rentedRooms / totalRooms) * 100) : 0;
+
+    const validPrices = rooms.map(r => Number(r.price)).filter(p => Number.isFinite(p) && p > 0);
+    const avgPriceAll = validPrices.length > 0
+      ? (validPrices.reduce((s, p) => s + p, 0) / validPrices.length / 1_000_000).toFixed(2)
+      : '0.00';
 
     const totalUsers = users.length;
     const tenantCount = users.filter(u => u.role === 'TENANT').length;
     const landlordCount = users.filter(u => u.role === 'LANDLORD').length;
+    const adminCount = users.filter(u => u.role === 'ADMIN').length;
+    const bannedUsersCount = users.filter(u => u.status === 'BANNED').length;
     const verifiedLandlordsCount = landlords.filter(l => l.guaranteeStatus === 'APPROVED' || l.isVerified).length;
+    const kycRate = landlords.length > 0 ? Math.round((verifiedLandlordsCount / landlords.length) * 100) : 0;
+
+    // Lịch hẹn xem phòng
+    const totalAppointments = appointments.length;
+    const aptPending = appointments.filter(a => ['PENDING', 'WAITING'].includes((a.status || 'PENDING').toUpperCase())).length;
+    const aptConfirmed = appointments.filter(a => (a.status || '').toUpperCase() === 'CONFIRMED').length;
+    const aptCompleted = appointments.filter(a => (a.status || '').toUpperCase() === 'COMPLETED').length;
+    const aptCancelled = appointments.filter(a => ['CANCELLED', 'CANCELED', 'REJECTED'].includes((a.status || '').toUpperCase())).length;
+    const aptConfirmRate = totalAppointments > 0 ? Math.round(((aptConfirmed + aptCompleted) / totalAppointments) * 100) : 0;
+
+    // Hợp đồng điện tử
+    const totalContracts = rentalRecords.length;
+    const contractActive = rentalRecords.filter(c => ['ACTIVE', 'RENEWAL_REQUESTED', 'CHECKOUT_REQUESTED'].includes((c.status || '').toUpperCase())).length;
+    const contractPending = rentalRecords.filter(c => (c.status || '').toUpperCase() === 'PENDING_CONFIRM').length;
+    const contractCompleted = rentalRecords.filter(c => (c.status || '').toUpperCase() === 'COMPLETED').length;
+    const contractRejected = rentalRecords.filter(c => (c.status || '').toUpperCase() === 'REJECTED').length;
+    const totalMonthlyContractValue = rentalRecords
+      .filter(c => ['ACTIVE', 'RENEWAL_REQUESTED', 'CHECKOUT_REQUESTED'].includes((c.status || '').toUpperCase()))
+      .reduce((sum, c) => sum + (Number(c.monthlyPrice) || 0), 0);
+
+    // Hóa đơn hàng tháng
+    const totalBills = monthlyBills.length;
+    const billsPaid = monthlyBills.filter(b => (b.status || '').toUpperCase() === 'PAID').length;
+    const billsPendingConfirm = monthlyBills.filter(b => (b.status || '').toUpperCase() === 'PAID_PENDING_CONFIRM').length;
+    const billsUnpaid = monthlyBills.filter(b => (b.status || 'UNPAID').toUpperCase() === 'UNPAID').length;
+    const billsOverdue = monthlyBills.filter(b => {
+      const st = (b.status || 'UNPAID').toUpperCase();
+      const due = Number(b.dueTimestampMillis) || 0;
+      return st === 'UNPAID' && due > 0 && currentTimeMs > due + 24 * 60 * 60 * 1000;
+    }).length;
+    const totalRevenueCollected = monthlyBills
+      .filter(b => (b.status || '').toUpperCase() === 'PAID')
+      .reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+    const totalRevenuePending = monthlyBills
+      .filter(b => (b.status || '').toUpperCase() !== 'PAID')
+      .reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+
+    // Báo cáo vi phạm
+    const totalReports = reports.length;
+    const pendingReports = reports.filter(r => !r.status || r.status === 'PENDING').length;
+    const resolvedReports = totalReports - pendingReports;
+    const reportResolveRate = totalReports > 0 ? Math.round((resolvedReports / totalReports) * 100) : 100;
+    const reportCategoryMap = new Map();
+    reports.forEach(r => {
+      const cat = (r.reportCategory || 'Phản ánh khác').trim();
+      reportCategoryMap.set(cat, (reportCategoryMap.get(cat) || 0) + 1);
+    });
+    const reportCategories = Array.from(reportCategoryMap.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
 
     // Nhóm thống kê theo khu vực thực tế từ trường address / buildingName của từng phòng trên Firestore
     const areaMap = new Map();
@@ -263,45 +484,107 @@ export default function App() {
       } else if (addr.includes('thanh xuân') || addr.includes('nguyễn trãi')) {
         areaName = 'Thanh Xuân';
         areaCode = 'TXN';
-      } else if (addr.includes('hoàng mai') || addr.includes('lĩnh nam')) {
+      } else if (addr.includes('hoàng mai') || addr.includes('lĩnh nam') || addr.includes('tam trinh')) {
         areaName = 'Hoàng Mai';
         areaCode = 'HMA';
       }
 
-      const entry = areaMap.get(areaCode) || { name: areaName, code: areaCode, count: 0, priceSum: 0, priceCount: 0, vacantCount: 0 };
+      const entry = areaMap.get(areaCode) || {
+        name: areaName,
+        code: areaCode,
+        count: 0,
+        priceSum: 0,
+        priceCount: 0,
+        minPrice: Infinity,
+        maxPrice: 0,
+        rentedCount: 0,
+        vacantCount: 0
+      };
       entry.count += 1;
-      if (Number(r.price) > 0) {
-        entry.priceSum += Number(r.price);
+      const priceNum = Number(r.price);
+      if (Number.isFinite(priceNum) && priceNum > 0) {
+        entry.priceSum += priceNum;
         entry.priceCount += 1;
+        if (priceNum < entry.minPrice) entry.minPrice = priceNum;
+        if (priceNum > entry.maxPrice) entry.maxPrice = priceNum;
       }
-      if (r.occupancyStatus !== 'RENTED' && r.status === 'APPROVED') {
+      if (r.occupancyStatus === 'RENTED') {
+        entry.rentedCount += 1;
+      } else if (r.status === 'APPROVED') {
         entry.vacantCount += 1;
       }
       areaMap.set(areaCode, entry);
     });
 
     const areaRows = Array.from(areaMap.values())
-      .map(item => ({
-        name: item.name,
-        code: item.code,
-        count: item.count,
-        avgPrice: item.priceCount > 0 ? (item.priceSum / item.priceCount / 1_000_000).toFixed(2) : '0.00',
-        vacancyRate: item.count > 0 ? `${Math.round((item.vacantCount / item.count) * 100)}%` : '0%'
-      }))
+      .map(item => {
+        const avgNum = item.priceCount > 0 ? item.priceSum / item.priceCount / 1_000_000 : 0;
+        return {
+          name: item.name,
+          code: item.code,
+          count: item.count,
+          rentedCount: item.rentedCount,
+          vacantCount: item.vacantCount,
+          avgPriceNum: avgNum,
+          avgPrice: avgNum.toFixed(2),
+          minPrice: item.minPrice < Infinity ? (item.minPrice / 1_000_000).toFixed(1) : '0.0',
+          maxPrice: item.maxPrice > 0 ? (item.maxPrice / 1_000_000).toFixed(1) : '0.0',
+          vacancyRate: item.count > 0 ? `${Math.round((item.vacantCount / item.count) * 100)}%` : '0%',
+          occupancyRate: item.count > 0 ? `${Math.round((item.rentedCount / item.count) * 100)}%` : '0%'
+        };
+      })
       .sort((a, b) => b.count - a.count);
+
+    const maxAreaAvgPrice = areaRows.reduce((m, r) => Math.max(m, r.avgPriceNum), 1);
+    const maxAreaCount = areaRows.reduce((m, r) => Math.max(m, r.count), 1);
 
     return {
       totalRooms,
       approvedRooms,
+      pendingRooms,
+      hiddenRooms,
       rejectedRooms,
+      rentedRooms,
+      availableApprovedRooms,
       approvalRate,
+      occupancyRate,
+      avgPriceAll,
       totalUsers,
       tenantCount,
       landlordCount,
+      adminCount,
+      bannedUsersCount,
       verifiedLandlordsCount,
-      areaRows
+      kycRate,
+      totalAppointments,
+      aptPending,
+      aptConfirmed,
+      aptCompleted,
+      aptCancelled,
+      aptConfirmRate,
+      totalContracts,
+      contractActive,
+      contractPending,
+      contractCompleted,
+      contractRejected,
+      totalMonthlyContractValue,
+      totalBills,
+      billsPaid,
+      billsPendingConfirm,
+      billsUnpaid,
+      billsOverdue,
+      totalRevenueCollected,
+      totalRevenuePending,
+      totalReports,
+      pendingReports,
+      resolvedReports,
+      reportResolveRate,
+      reportCategories,
+      areaRows,
+      maxAreaAvgPrice,
+      maxAreaCount
     };
-  }, [rooms, users, landlords]);
+  }, [rooms, users, landlords, appointments, rentalRecords, monthlyBills, reports, currentTimeMs]);
 
   const formatVnd = (num) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(num) || 0);
@@ -483,7 +766,10 @@ export default function App() {
                   if (latest.landlords) setLandlords(latest.landlords);
                   if (latest.reports) setReports(latest.reports);
                   if (latest.users) setUsers(latest.users);
-                  showToast("🔄 Đã đồng bộ lại dữ liệu mới nhất từ Firebase Cloud Firestore!");
+                  if (latest.appointments) setAppointments(latest.appointments);
+                  if (latest.rentalRecords) setRentalRecords(latest.rentalRecords);
+                  if (latest.monthlyBills) setMonthlyBills(latest.monthlyBills);
+                  showToast("🔄 Đã đồng bộ lại toàn bộ dữ liệu mới nhất từ Firebase Cloud Firestore!");
                 } else {
                   showToast("⚠️ Đang giữ kết nối Live Realtime với Firestore");
                 }
@@ -1136,146 +1422,285 @@ export default function App() {
             </div>
           )}
 
-          {/* VIEW 3: USER MANAGEMENT */}
+          {/* VIEW 3: USER MANAGEMENT (Hoàn thiện đầy đủ lọc, thống kê, chi tiết hoạt động, phân quyền & khóa tài khoản kèm lý do) */}
           {activeTab === 'users' && (
             <div className="space-y-6">
               
-              {/* Filter & Search Bar */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+              {/* 4 Thẻ KPI lọc nhanh người dùng */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <button
+                  onClick={() => { setUserRoleFilter('ALL'); setUserStatusFilter('ALL'); }}
+                  className={`text-left bg-white rounded-2xl p-4 border transition shadow-sm ${
+                    userRoleFilter === 'ALL' && userStatusFilter === 'ALL'
+                      ? 'border-brand-500 ring-2 ring-brand-500/15'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-400">Tổng Tài Khoản</p>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-slate-900">{analyticsStats.totalUsers}</span>
+                    <span className="text-[11px] font-bold text-emerald-600">{analyticsStats.totalUsers - analyticsStats.bannedUsersCount} đang hoạt động</span>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => { setUserRoleFilter('TENANT'); setUserStatusFilter('ALL'); }}
+                  className={`text-left bg-white rounded-2xl p-4 border transition shadow-sm ${
+                    userRoleFilter === 'TENANT' && userStatusFilter === 'ALL'
+                      ? 'border-blue-500 ring-2 ring-blue-500/15'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-400">Khách Thuê / Sinh Viên</p>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-blue-700">{analyticsStats.tenantCount}</span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {analyticsStats.totalUsers > 0 ? Math.round((analyticsStats.tenantCount / analyticsStats.totalUsers) * 100) : 0}% hệ thống
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => { setUserRoleFilter('LANDLORD'); setUserStatusFilter('ALL'); }}
+                  className={`text-left bg-white rounded-2xl p-4 border transition shadow-sm ${
+                    userRoleFilter === 'LANDLORD' && userStatusFilter === 'ALL'
+                      ? 'border-emerald-500 ring-2 ring-emerald-500/15'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-400">Chủ Trọ Cơ Sở</p>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-emerald-700">{analyticsStats.landlordCount}</span>
+                    <span className="text-[11px] font-bold text-brand-700">✓ {analyticsStats.verifiedLandlordsCount} đã Bảo lãnh</span>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => { setUserRoleFilter('ALL'); setUserStatusFilter('BANNED'); }}
+                  className={`text-left bg-white rounded-2xl p-4 border transition shadow-sm ${
+                    userStatusFilter === 'BANNED'
+                      ? 'border-rose-500 ring-2 ring-rose-500/15'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-400">Tài Khoản Đang Khóa</p>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-rose-600">{analyticsStats.bannedUsersCount}</span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {analyticsStats.bannedUsersCount === 0 ? 'Sạch vi phạm' : 'Bấm để xem'}
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              {/* Filter, Search & Export Bar */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-3">
                 <div className="relative flex-1 w-full">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input 
                     type="text"
-                    placeholder="Tìm kiếm người dùng theo tên, email hoặc số điện thoại..."
+                    placeholder="Tìm theo họ tên, email, số điện thoại hoặc UID..."
                     value={userSearch}
                     onChange={e => setUserSearch(e.target.value)}
                     className="w-full pl-10 pr-4 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-slate-500 font-medium">Vai trò:</span>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full lg:w-auto justify-end">
                   <select 
                     value={userRoleFilter}
                     onChange={e => setUserRoleFilter(e.target.value)}
                     className="text-xs border border-slate-200 rounded-xl px-3 py-2 bg-white font-semibold text-slate-700 focus:outline-none"
                   >
-                    <option value="ALL">Tất cả ({users.length})</option>
-                    <option value="TENANT">Khách thuê / Sinh viên</option>
-                    <option value="LANDLORD">Chủ trọ</option>
-                    <option value="ADMIN">Quản trị viên</option>
+                    <option value="ALL">Tất cả vai trò ({users.length})</option>
+                    <option value="TENANT">Khách thuê / Sinh viên ({analyticsStats.tenantCount})</option>
+                    <option value="LANDLORD">Chủ trọ ({analyticsStats.landlordCount})</option>
+                    <option value="ADMIN">Quản trị viên ({analyticsStats.adminCount})</option>
                   </select>
+
+                  <select
+                    value={userStatusFilter}
+                    onChange={e => setUserStatusFilter(e.target.value)}
+                    className="text-xs border border-slate-200 rounded-xl px-3 py-2 bg-white font-semibold text-slate-700 focus:outline-none"
+                  >
+                    <option value="ALL">Mọi trạng thái</option>
+                    <option value="ACTIVE">Đang hoạt động ({analyticsStats.totalUsers - analyticsStats.bannedUsersCount})</option>
+                    <option value="BANNED">Đã bị khóa ({analyticsStats.bannedUsersCount})</option>
+                  </select>
+
+                  <button
+                    onClick={() => {
+                      downloadCsvWithBom(
+                        'RentHub_Danh_Sach_Nguoi_Dung.csv',
+                        ['UID', 'Họ và tên', 'Email', 'Số điện thoại', 'Vai trò', 'Trạng thái', 'Xác minh KYC', 'Ngày tham gia', 'Lý do khóa'],
+                        filteredUsers.map(u => [
+                          u.id,
+                          u.fullName,
+                          u.email,
+                          u.phoneNumber || u.phone,
+                          u.role,
+                          u.status,
+                          u.isVerified ? 'Đã xác minh' : 'Chưa xác minh',
+                          u.joinedDate,
+                          u.banReason || ''
+                        ])
+                      );
+                      showToast(`📥 Đã xuất ${filteredUsers.length} tài khoản ra file CSV (chuẩn UTF-8 Excel)!`);
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl transition border border-brand-200"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Xuất CSV ({filteredUsers.length})
+                  </button>
                 </div>
               </div>
 
               {/* Users Table */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-bold">
                     <tr>
-                      <th className="py-3.5 px-6">Người Dùng</th>
-                      <th className="py-3.5 px-6">Liên Hệ</th>
-                      <th className="py-3.5 px-6">Vai Trò</th>
-                      <th className="py-3.5 px-6">Trạng Thái</th>
-                      <th className="py-3.5 px-6">Ngày Tham Gia</th>
-                      <th className="py-3.5 px-6 text-right">Thao Tác</th>
+                      <th className="py-3.5 px-5">Người Dùng</th>
+                      <th className="py-3.5 px-5">Liên Hệ</th>
+                      <th className="py-3.5 px-5">Vai Trò</th>
+                      <th className="py-3.5 px-5">Hoạt Động Thực Tế</th>
+                      <th className="py-3.5 px-5">Trạng Thái</th>
+                      <th className="py-3.5 px-5">Ngày Tham Gia</th>
+                      <th className="py-3.5 px-5 text-right">Thao Tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
-                    {users
-                      .filter(u => userRoleFilter === 'ALL' || u.role === userRoleFilter)
-                      .filter(u => {
-                        if (!userSearch) return true;
-                        const q = userSearch.toLowerCase();
-                        const name = (u.fullName || '').toLowerCase();
-                        const email = (u.email || '').toLowerCase();
-                        const phone = (u.phoneNumber || u.phone || '').toLowerCase();
-                        return name.includes(q) || email.includes(q) || phone.includes(q);
-                      })
-                      .map(user => {
-                        const displayName = user.fullName || user.email || 'Người dùng';
-                        const displayPhone = user.phoneNumber || user.phone || 'Chưa cập nhật SĐT';
-                        const initials = displayName.trim().substring(0, 2).toUpperCase() || 'RH';
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-12 text-center text-slate-400">
+                          Không tìm thấy tài khoản nào khớp với bộ lọc hiện tại.
+                        </td>
+                      </tr>
+                    ) : filteredUsers.map(user => {
+                      const displayName = user.fullName || user.email || 'Người dùng';
+                      const displayPhone = user.phoneNumber || user.phone || 'Chưa cập nhật SĐT';
+                      const initials = displayName.trim().substring(0, 2).toUpperCase() || 'RH';
+                      const summary = getUserActivitySummary(user);
+                      const isBusy = processingUserId === user.id;
 
-                        return (
-                          <tr key={user.id} className="hover:bg-slate-50/80 transition">
-                            <td className="py-4 px-6">
-                              <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-slate-100 font-bold flex items-center justify-center text-slate-700 uppercase">
+                      return (
+                        <tr key={user.id} className="hover:bg-slate-50/80 transition">
+                          <td className="py-3.5 px-5">
+                            <div className="flex items-center gap-3">
+                              {user.avatar ? (
+                                <img
+                                  src={user.avatar}
+                                  alt={displayName}
+                                  className="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-100 font-bold flex items-center justify-center text-brand-700 uppercase shrink-0">
                                   {initials}
                                 </div>
-                                <div>
-                                  <p className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                                    {displayName}
-                                    {user.isVerified && (
-                                      <span className="text-brand-600 font-bold text-xs" title="Đã xác minh KYC">✓</span>
-                                    )}
-                                  </p>
-                                  <p className="text-[11px] text-slate-400 font-mono">{user.id}</p>
-                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 text-sm flex items-center gap-1.5 truncate">
+                                  {displayName}
+                                  {user.isVerified && (
+                                    <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand-600 text-white text-[10px] shrink-0" title="Đã xác minh KYC / Bảo lãnh">✓</span>
+                                  )}
+                                </p>
+                                <p className="text-[10px] text-slate-400 font-mono truncate max-w-[170px]" title={user.id}>{user.id}</p>
                               </div>
-                            </td>
+                            </div>
+                          </td>
 
-                            <td className="py-4 px-6">
-                              <p className="text-slate-800">{user.email}</p>
-                              <p className="text-slate-400">{displayPhone}</p>
-                            </td>
+                          <td className="py-3.5 px-5">
+                            <p className="text-slate-800 font-medium">{user.email}</p>
+                            <p className="text-slate-400 text-[11px]">{displayPhone}</p>
+                          </td>
 
-                          <td className="py-4 px-6">
+                          <td className="py-3.5 px-5">
                             {user.role === 'TENANT' && (
-                              <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                Khách thuê sinh viên
+                              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                Khách thuê SV
                               </span>
                             )}
                             {user.role === 'LANDLORD' && (
-                              <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Chủ trọ cơ sở
                               </span>
                             )}
                             {user.role === 'ADMIN' && (
-                              <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                                 Quản trị viên
                               </span>
                             )}
                           </td>
 
-                          <td className="py-4 px-6">
+                          <td className="py-3.5 px-5 text-[11px]">
+                            {user.role === 'LANDLORD' ? (
+                              <div className="space-y-0.5">
+                                <p className="text-slate-700 font-semibold">{summary.ownedRoomsCount} phòng ({summary.rentedOwnedRooms} đang thuê)</p>
+                                <p className="text-slate-400">{summary.contractsCount} hợp đồng • {summary.billsCount} hóa đơn</p>
+                              </div>
+                            ) : user.role === 'TENANT' ? (
+                              <div className="space-y-0.5">
+                                <p className="text-slate-700 font-semibold">{summary.appointmentsCount} lịch hẹn • {summary.contractsCount} hợp đồng</p>
+                                <p className="text-slate-400">{summary.billsCount} hóa đơn • {summary.reportsCount} phản ánh</p>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400 italic">Điều hành toàn hệ thống</span>
+                            )}
+                          </td>
+
+                          <td className="py-3.5 px-5">
                             {user.status === 'ACTIVE' ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Hoạt động
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Đã khóa
-                              </span>
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Đã khóa
+                                </span>
+                                {user.banReason && (
+                                  <p className="text-[10px] text-rose-600 max-w-[160px] truncate" title={user.banReason}>
+                                    {user.banReason}
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </td>
 
-                          <td className="py-4 px-6 text-slate-500">
+                          <td className="py-3.5 px-5 text-slate-500 whitespace-nowrap">
                             {user.joinedDate}
                           </td>
 
-                          <td className="py-4 px-6 text-right">
-                            {user.role !== 'ADMIN' && (
+                          <td className="py-3.5 px-5 text-right">
+                            <div className="flex items-center justify-end gap-2">
                               <button
-                                onClick={() => handleToggleBanUser(user.id)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ml-auto ${
-                                  user.status === 'ACTIVE'
-                                    ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200'
-                                    : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
-                                }`}
+                                onClick={() => setSelectedUserModal(user)}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1"
                               >
-                                {user.status === 'ACTIVE' ? (
-                                  <>
-                                    <Lock className="w-3.5 h-3.5" /> Khóa
-                                  </>
-                                ) : (
-                                  <>
-                                    <Unlock className="w-3.5 h-3.5" /> Mở Khóa
-                                  </>
-                                )}
+                                <Eye className="w-3.5 h-3.5" /> Chi Tiết
                               </button>
-                            )}
+                              {user.role !== 'ADMIN' && (
+                                <button
+                                  disabled={isBusy}
+                                  onClick={() => handleRequestToggleBanUser(user)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 disabled:opacity-50 ${
+                                    user.status === 'ACTIVE'
+                                      ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200'
+                                      : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
+                                  }`}
+                                >
+                                  {user.status === 'ACTIVE' ? (
+                                    <>
+                                      <Lock className="w-3.5 h-3.5" /> Khóa
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Unlock className="w-3.5 h-3.5" /> Mở Khóa
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1287,77 +1712,325 @@ export default function App() {
             </div>
           )}
 
-          {/* VIEW 4: BI & MARKET ANALYTICS DASHBOARD (100% REALTIME FROM FIREBASE) */}
+          {/* VIEW 4: BI & MARKET ANALYTICS DASHBOARD (100% REALTIME FROM FIREBASE — FULL METRICS & CHARTS) */}
           {activeTab === 'analytics' && (
             <div className="space-y-6">
-              
-              {/* KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-1">
-                  <p className="text-xs font-semibold text-slate-400">Tổng Phòng Trên Hệ Thống</p>
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-2xl font-black text-slate-900">{analyticsStats.totalRooms}</h3>
-                    <span className="text-xs font-bold text-emerald-600 flex items-center">
-                      <TrendingUp className="w-3.5 h-3.5 mr-0.5" /> Live
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">{analyticsStats.approvedRooms} phòng đang hiển thị công khai</p>
-                </div>
 
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-1">
-                  <p className="text-xs font-semibold text-slate-400">Tỷ Lệ Duyệt Tin Thành Công</p>
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-2xl font-black text-brand-700">{analyticsStats.approvalRate}%</h3>
-                    <span className="text-xs font-bold text-slate-500">{analyticsStats.rejectedRooms} tin bị từ chối</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">{pendingRoomsCount} tin đang chờ kiểm duyệt</p>
+              {/* Thanh điều khiển xuất báo cáo & in ấn */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Báo Cáo Điều Hành & Phân Tích Thị Trường Realtime</h3>
+                  <p className="text-xs text-slate-500">
+                    Tổng hợp trực tiếp 100% từ Cloud Firestore: {analyticsStats.totalRooms} phòng • {analyticsStats.totalUsers} tài khoản • {analyticsStats.totalAppointments} lịch hẹn • {analyticsStats.totalContracts} hợp đồng • {analyticsStats.totalBills} hóa đơn tháng
+                  </p>
                 </div>
-
-                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-1">
-                  <p className="text-xs font-semibold text-slate-400">Người Dùng Hệ Thống</p>
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-2xl font-black text-slate-900">{analyticsStats.totalUsers}</h3>
-                    <span className="text-xs font-bold text-emerald-600 flex items-center">
-                      Firebase
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">{analyticsStats.tenantCount} khách thuê • {analyticsStats.landlordCount} chủ trọ</p>
-                </div>
-
-                <div className="bg-gradient-to-br from-brand-900 to-slate-900 text-white rounded-2xl p-5 shadow-sm space-y-1">
-                  <p className="text-xs font-semibold text-brand-300">Chủ Trọ Được Cấp Bảo Lãnh</p>
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-2xl font-black text-amber-400">{analyticsStats.verifiedLandlordsCount} Chủ trọ</h3>
-                    <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                  </div>
-                  <p className="text-[11px] text-slate-300">Trên tổng số {landlords.length} tài khoản chủ trọ</p>
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <button
+                    onClick={() => {
+                      downloadCsvWithBom(
+                        'RentHub_Bao_Cao_Tong_Hop_He_Thong.csv',
+                        ['Nhóm chỉ số', 'Chỉ tiêu', 'Giá trị thực tế', 'Ghi chú'],
+                        [
+                          ['Phòng trọ', 'Tổng số phòng', analyticsStats.totalRooms, `${analyticsStats.approvedRooms} công khai, ${analyticsStats.pendingRooms} chờ duyệt, ${analyticsStats.hiddenRooms} tạm ẩn, ${analyticsStats.rejectedRooms} từ chối`],
+                          ['Phòng trọ', 'Tỷ lệ duyệt tin', `${analyticsStats.approvalRate}%`, 'Tính trên tổng tin đã quyết định'],
+                          ['Phòng trọ', 'Tỷ lệ lấp đầy', `${analyticsStats.occupancyRate}%`, `${analyticsStats.rentedRooms} đang thuê / ${analyticsStats.totalRooms} tổng phòng`],
+                          ['Phòng trọ', 'Giá thuê trung bình toàn hệ thống', `${analyticsStats.avgPriceAll} triệu/tháng`, 'Tính trên các tin có giá hợp lệ'],
+                          ['Người dùng', 'Tổng người dùng', analyticsStats.totalUsers, `${analyticsStats.tenantCount} sinh viên, ${analyticsStats.landlordCount} chủ trọ, ${analyticsStats.adminCount} admin, ${analyticsStats.bannedUsersCount} bị khóa`],
+                          ['Bảo lãnh KYC', 'Chủ trọ đã cấp Bảo lãnh', analyticsStats.verifiedLandlordsCount, `${analyticsStats.kycRate}% trên ${landlords.length} chủ trọ`],
+                          ['Lịch hẹn', 'Tổng lịch hẹn xem phòng', analyticsStats.totalAppointments, `${analyticsStats.aptConfirmed} đã xác nhận, ${analyticsStats.aptCompleted} hoàn thành, ${analyticsStats.aptPending} chờ duyệt, ${analyticsStats.aptCancelled} đã hủy`],
+                          ['Hợp đồng', 'Tổng hợp đồng điện tử', analyticsStats.totalContracts, `${analyticsStats.contractActive} đang hiệu lực, ${analyticsStats.contractPending} chờ ký, ${analyticsStats.contractCompleted} đã thanh lý`],
+                          ['Hợp đồng', 'Tổng giá trị hợp đồng đang hiệu lực/tháng', formatVnd(analyticsStats.totalMonthlyContractValue), 'Tổng tiền phòng hàng tháng các HĐ đang chạy'],
+                          ['Hóa đơn tháng', 'Tổng doanh thu đã xác nhận thu (PAID)', formatVnd(analyticsStats.totalRevenueCollected), `${analyticsStats.billsPaid}/${analyticsStats.totalBills} hóa đơn đã thu`],
+                          ['Hóa đơn tháng', 'Tiền đang chờ thanh toán / chờ xác nhận', formatVnd(analyticsStats.totalRevenuePending), `${analyticsStats.billsPendingConfirm} chờ chủ trọ duyệt, ${analyticsStats.billsUnpaid} chưa đóng (${analyticsStats.billsOverdue} quá hạn)`],
+                          ['An toàn', 'Tổng báo cáo vi phạm', analyticsStats.totalReports, `Tỷ lệ xử lý: ${analyticsStats.reportResolveRate}% (${analyticsStats.pendingReports} đang chờ)`]
+                        ]
+                      );
+                      showToast("📊 Đã xuất Báo cáo Tổng hợp Toàn hệ thống (CSV chuẩn UTF-8)!");
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition shadow-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Xuất Báo Cáo Tổng Hợp CSV
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> In / Lưu PDF
+                  </button>
                 </div>
               </div>
 
-              {/* Bảng Thống Kê Theo Khu Vực Thực Tế Từ Firestore */}
+              {/* 6 Thẻ KPI Chính (2 hàng x 3 cột) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-400">Kho Phòng & Tỷ Lệ Lấp Đầy</p>
+                    <Building2 className="w-4 h-4 text-brand-600" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-2xl font-black text-slate-900">{analyticsStats.totalRooms} <span className="text-xs font-semibold text-slate-400">phòng</span></h3>
+                    <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      Lấp đầy {analyticsStats.occupancyRate}%
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {analyticsStats.rentedRooms} đang thuê • {analyticsStats.availableApprovedRooms} trống công khai • Giá TB {analyticsStats.avgPriceAll} tr
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-400">Chất Lượng Kiểm Duyệt Tin</p>
+                    <TrendingUp className="w-4 h-4 text-brand-600" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-2xl font-black text-brand-700">{analyticsStats.approvalRate}%</h3>
+                    <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                      {analyticsStats.pendingRooms} chờ duyệt
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {analyticsStats.approvedRooms} đã duyệt • {analyticsStats.hiddenRooms} tạm ẩn • {analyticsStats.rejectedRooms} từ chối
+                  </p>
+                </div>
+
+                <div className="bg-gradient-to-br from-brand-900 to-slate-900 text-white rounded-2xl p-5 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-brand-300">Người Dùng & Bảo Lãnh KYC</p>
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-2xl font-black text-amber-400">{analyticsStats.totalUsers} <span className="text-xs font-semibold text-slate-300">tài khoản</span></h3>
+                    <span className="text-xs font-bold text-emerald-300">{analyticsStats.kycRate}% KYC</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    {analyticsStats.tenantCount} sinh viên • {analyticsStats.landlordCount} chủ trọ ({analyticsStats.verifiedLandlordsCount} Bảo lãnh)
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-400">Lịch Hẹn Xem Phòng</p>
+                    <Calendar className="w-4 h-4 text-sky-600" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-2xl font-black text-slate-900">{analyticsStats.totalAppointments}</h3>
+                    <span className="text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">
+                      {analyticsStats.aptConfirmRate}% xác nhận
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {analyticsStats.aptConfirmed} đã duyệt • {analyticsStats.aptCompleted} hoàn thành • {analyticsStats.aptPending} chờ • {analyticsStats.aptCancelled} hủy
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-400">Hợp Đồng Thuê Điện Tử</p>
+                    <FileText className="w-4 h-4 text-indigo-600" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-2xl font-black text-indigo-700">{analyticsStats.contractActive} <span className="text-xs font-semibold text-slate-400">đang chạy</span></h3>
+                    <span className="text-xs font-bold text-slate-600">Tổng {analyticsStats.totalContracts} HĐ</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Giá trị thuê/tháng: <strong className="text-slate-700">{formatVnd(analyticsStats.totalMonthlyContractValue)}</strong> • {analyticsStats.contractPending} chờ ký
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-400">Doanh Thu Hóa Đơn Hàng Tháng</p>
+                    <Receipt className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-xl font-black text-emerald-700">{formatVnd(analyticsStats.totalRevenueCollected)}</h3>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      {analyticsStats.billsPaid}/{analyticsStats.totalBills} đã thu
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Chờ thu: <strong className="text-amber-700">{formatVnd(analyticsStats.totalRevenuePending)}</strong> ({analyticsStats.billsPendingConfirm} chờ xác nhận • {analyticsStats.billsOverdue} quá hạn)
+                  </p>
+                </div>
+              </div>
+
+              {/* 2 BIỂU ĐỒ TRỰC QUAN REALTIME */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                {/* Biểu đồ 1: So sánh Giá thuê TB & Số lượng tin theo Khu vực */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">Biểu Đồ Giá Thuê Trung Bình & Nguồn Cung Theo Khu Vực</h4>
+                      <p className="text-[11px] text-slate-500">So sánh trực tiếp giá thuê (triệu/tháng) và mật độ phòng giữa các quận/cụm trường</p>
+                    </div>
+                    <BarChart3 className="w-5 h-5 text-brand-600 shrink-0" />
+                  </div>
+
+                  {analyticsStats.areaRows.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400">Chưa có dữ liệu phòng để vẽ biểu đồ.</div>
+                  ) : (
+                    <div className="space-y-3.5 pt-1">
+                      {analyticsStats.areaRows.map(area => {
+                        const priceWidthPct = Math.max(8, Math.round((area.avgPriceNum / analyticsStats.maxAreaAvgPrice) * 100));
+                        const countWidthPct = Math.max(8, Math.round((area.count / analyticsStats.maxAreaCount) * 100));
+                        return (
+                          <div key={area.code} className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-slate-800 truncate pr-2">
+                                <span className="font-mono text-brand-600 mr-1.5">[{area.code}]</span>
+                                {area.name}
+                              </span>
+                              <span className="font-bold text-slate-900 shrink-0">
+                                {area.avgPrice} tr/th • <span className="text-slate-500 font-semibold">{area.count} phòng</span>
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-to-r from-brand-700 to-brand-400 rounded-full transition-all duration-500"
+                                  style={{ width: `${priceWidthPct}%` }}
+                                  title={`Giá TB: ${area.avgPrice} triệu/tháng`}
+                                />
+                              </div>
+                              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                                  style={{ width: `${countWidthPct}%` }}
+                                  title={`Số lượng: ${area.count} phòng`}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div className="flex items-center gap-4 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-brand-600"></span> Thanh trên: Giá thuê TB (tr/tháng)
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Thanh dưới: Số lượng tin phòng
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Biểu đồ 2: Cơ cấu vận hành & An toàn hệ thống */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">Cơ Cấu Vận Hành & An Toàn Tin Đăng</h4>
+                      <p className="text-[11px] text-slate-500">Phân bổ tỷ trọng trạng thái theo thời gian thực trên toàn bộ nghiệp vụ RentHub</p>
+                    </div>
+                    <ShieldAlert className="w-5 h-5 text-rose-500 shrink-0" />
+                  </div>
+
+                  {/* Thanh cơ cấu Phòng trọ */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-bold text-slate-700">Trạng thái bài đăng phòng ({analyticsStats.totalRooms})</span>
+                      <span className="text-slate-500">{analyticsStats.approvedRooms} duyệt • {analyticsStats.pendingRooms} chờ • {analyticsStats.hiddenRooms} ẩn • {analyticsStats.rejectedRooms} từ chối</span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                      {analyticsStats.totalRooms > 0 && (
+                        <>
+                          <div className="h-full bg-emerald-500" style={{ width: `${(analyticsStats.approvedRooms / analyticsStats.totalRooms) * 100}%` }} title="Đã duyệt" />
+                          <div className="h-full bg-amber-400" style={{ width: `${(analyticsStats.pendingRooms / analyticsStats.totalRooms) * 100}%` }} title="Chờ duyệt" />
+                          <div className="h-full bg-slate-600" style={{ width: `${(analyticsStats.hiddenRooms / analyticsStats.totalRooms) * 100}%` }} title="Tạm ẩn" />
+                          <div className="h-full bg-rose-500" style={{ width: `${(analyticsStats.rejectedRooms / analyticsStats.totalRooms) * 100}%` }} title="Từ chối" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Thanh cơ cấu Lịch hẹn */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-bold text-slate-700">Trạng thái lịch hẹn xem phòng ({analyticsStats.totalAppointments})</span>
+                      <span className="text-slate-500">{analyticsStats.aptConfirmed + analyticsStats.aptCompleted} thành công • {analyticsStats.aptPending} chờ • {analyticsStats.aptCancelled} hủy</span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                      {analyticsStats.totalAppointments > 0 && (
+                        <>
+                          <div className="h-full bg-sky-500" style={{ width: `${((analyticsStats.aptConfirmed + analyticsStats.aptCompleted) / analyticsStats.totalAppointments) * 100}%` }} title="Xác nhận / Hoàn thành" />
+                          <div className="h-full bg-amber-400" style={{ width: `${(analyticsStats.aptPending / analyticsStats.totalAppointments) * 100}%` }} title="Chờ duyệt" />
+                          <div className="h-full bg-rose-400" style={{ width: `${(analyticsStats.aptCancelled / analyticsStats.totalAppointments) * 100}%` }} title="Đã hủy / Tự hủy 2h" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Thanh cơ cấu Hóa đơn tháng */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-bold text-slate-700">Tiến độ thu hóa đơn hàng tháng ({analyticsStats.totalBills})</span>
+                      <span className="text-slate-500">{analyticsStats.billsPaid} đã thu • {analyticsStats.billsPendingConfirm} chờ xác nhận • {analyticsStats.billsUnpaid} chưa đóng</span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                      {analyticsStats.totalBills > 0 && (
+                        <>
+                          <div className="h-full bg-emerald-500" style={{ width: `${(analyticsStats.billsPaid / analyticsStats.totalBills) * 100}%` }} title="Đã thu đủ" />
+                          <div className="h-full bg-blue-500" style={{ width: `${(analyticsStats.billsPendingConfirm / analyticsStats.totalBills) * 100}%` }} title="Khách báo đã đóng" />
+                          <div className="h-full bg-amber-500" style={{ width: `${(analyticsStats.billsUnpaid / analyticsStats.totalBills) * 100}%` }} title="Chưa thanh toán" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Phân tích Báo cáo Vi phạm */}
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">Phân loại báo cáo vi phạm ({analyticsStats.totalReports} phiếu)</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                        Đã xử lý {analyticsStats.reportResolveRate}%
+                      </span>
+                    </div>
+                    {analyticsStats.reportCategories.length === 0 ? (
+                      <p className="text-[11px] text-slate-400 italic">Chưa ghi nhận báo cáo vi phạm nào trên hệ thống.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {analyticsStats.reportCategories.map(cat => (
+                          <span key={cat.name} className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-100 text-rose-700 text-[11px] font-semibold">
+                            {cat.name}: <strong>{cat.count}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bảng Thống Kê Chi Tiết Theo Khu Vực Thực Tế Từ Firestore */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-base">Thống Kê Mặt Bằng Giá Thực Tế Theo Khu Vực</h4>
+                    <h4 className="font-bold text-slate-900 text-base">Bảng Thống Kê Mặt Bằng Giá & Tỷ Lệ Lấp Đầy Theo Khu Vực</h4>
                     <p className="text-xs text-slate-500">Tổng hợp trực tiếp 100% từ {analyticsStats.totalRooms} bài đăng thực tế trên Firebase Cloud Firestore</p>
                   </div>
                   <button 
                     onClick={() => {
-                      const csvContent = "data:text/csv;charset=utf-8," 
-                        + "Khu vực,Mã,Số bài đăng,Giá TB (triệu/tháng),Tỷ lệ còn trống\n"
-                        + analyticsStats.areaRows.map(c => `"${c.name}",${c.code},${c.count},${c.avgPrice},${c.vacancyRate}`).join("\n");
-                      const encodedUri = encodeURI(csvContent);
-                      const link = document.createElement("a");
-                      link.setAttribute("href", encodedUri);
-                      link.setAttribute("download", "RentHub_Bao_Cao_Thi_Truong_Live.csv");
-                      document.body.appendChild(link);
-                      link.click();
-                      document.body.removeChild(link);
-                      showToast("📊 Đã xuất báo cáo dữ liệu thực tế từ Firebase (CSV) thành công!");
+                      downloadCsvWithBom(
+                        'RentHub_Bao_Cao_Thi_Truong_Live.csv',
+                        ['Khu vực', 'Mã', 'Số bài đăng', 'Đang thuê', 'Còn trống công khai', 'Khoảng giá (tr/tháng)', 'Giá TB (triệu/tháng)', 'Tỷ lệ lấp đầy', 'Tỷ lệ còn trống'],
+                        analyticsStats.areaRows.map(c => [
+                          c.name,
+                          c.code,
+                          c.count,
+                          c.rentedCount,
+                          c.vacantCount,
+                          `${c.minPrice} - ${c.maxPrice}`,
+                          c.avgPrice,
+                          c.occupancyRate,
+                          c.vacancyRate
+                        ])
+                      );
+                      showToast("📊 Đã xuất báo cáo thị trường khu vực (CSV chuẩn UTF-8 Excel) thành công!");
                     }}
-                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl transition border border-brand-200"
+                    className="no-print flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl transition border border-brand-200 shrink-0"
                   >
-                    <Download className="w-4 h-4" /> Xuất Báo Cáo CSV
+                    <Download className="w-4 h-4" /> Xuất CSV Khu Vực
                   </button>
                 </div>
 
@@ -1366,24 +2039,34 @@ export default function App() {
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-bold">
                       <tr>
                         <th className="py-3 px-4">Khu Vực</th>
-                        <th className="py-3 px-4">Mã Khu Vực</th>
+                        <th className="py-3 px-4">Mã</th>
                         <th className="py-3 px-4">Số Tin Đăng</th>
-                        <th className="py-3 px-4">Giá Thuê Trung Bình</th>
-                        <th className="py-3 px-4">Tỷ Lệ Còn Trống (Đã duyệt)</th>
+                        <th className="py-3 px-4">Đang Thuê</th>
+                        <th className="py-3 px-4">Còn Trống</th>
+                        <th className="py-3 px-4">Khoảng Giá</th>
+                        <th className="py-3 px-4">Giá Trung Bình</th>
+                        <th className="py-3 px-4">Lấp Đầy</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
                       {analyticsStats.areaRows.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400">Chưa có bài đăng phòng trọ nào trên Firebase Firestore.</td>
+                          <td colSpan={8} className="py-8 text-center text-slate-400">Chưa có bài đăng phòng trọ nào trên Firebase Firestore.</td>
                         </tr>
                       ) : analyticsStats.areaRows.map(item => (
                         <tr key={item.code} className="hover:bg-slate-50">
                           <td className="py-3.5 px-4 font-bold text-slate-800">{item.name}</td>
                           <td className="py-3.5 px-4 font-mono font-bold text-brand-600">{item.code}</td>
-                          <td className="py-3.5 px-4">{item.count} tin đăng</td>
-                          <td className="py-3.5 px-4 font-bold text-slate-900">{item.avgPrice} triệu/tháng</td>
-                          <td className="py-3.5 px-4 text-emerald-600 font-semibold">{item.vacancyRate}</td>
+                          <td className="py-3.5 px-4">{item.count} tin</td>
+                          <td className="py-3.5 px-4 font-semibold text-indigo-700">{item.rentedCount} phòng</td>
+                          <td className="py-3.5 px-4 font-semibold text-emerald-600">{item.vacantCount} phòng</td>
+                          <td className="py-3.5 px-4 text-slate-500">{item.minPrice} – {item.maxPrice} tr</td>
+                          <td className="py-3.5 px-4 font-bold text-slate-900">{item.avgPrice} tr/tháng</td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-50 text-brand-700">
+                              {item.occupancyRate}
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1440,6 +2123,245 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* MODAL KHÓA TÀI KHOẢN NGƯỜI DÙNG (KÈM LÝ DO) */}
+      {banModalUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                <Lock className="w-5 h-5 text-rose-500" /> Khóa Tài Khoản Người Dùng
+              </h3>
+              <button onClick={() => setBanModalUser(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Tài khoản <strong className="text-slate-900">{banModalUser.fullName}</strong> ({banModalUser.email}) sẽ ngay lập tức bị chặn đăng nhập trên ứng dụng RentHub Android cho đến khi Quản trị viên mở khóa lại.
+            </p>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Đăng tin giả mạo / sai giá thực tế nhiều lần',
+                'Spam lịch hẹn xem phòng hoặc báo cáo sai sự thật',
+                'Vi phạm quy định cộng đồng RentHub'
+              ].map(preset => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setBanReasonInput(preset)}
+                  className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-medium transition"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={3}
+              value={banReasonInput}
+              onChange={e => setBanReasonInput(e.target.value)}
+              placeholder="Nhập lý do khóa tài khoản cụ thể..."
+              className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+            />
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                onClick={() => setBanModalUser(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              >
+                Hủy
+              </button>
+              <button
+                disabled={processingUserId === banModalUser.id}
+                onClick={() => handleExecuteToggleBanUser(banModalUser.id, 'BANNED', banReasonInput)}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-xl transition shadow flex items-center gap-1.5"
+              >
+                <Lock className="w-3.5 h-3.5" /> Xác Nhận Khóa Tài Khoản
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CHI TIẾT NGƯỜI DÙNG & PHÂN QUYỀN */}
+      {selectedUserModal && (() => {
+        const u = selectedUserModal;
+        const summary = getUserActivitySummary(u);
+        const isBusy = processingUserId === u.id;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                  <Users className="w-5 h-5 text-brand-600" /> Hồ Sơ & Hoạt Động Người Dùng
+                </h3>
+                <button onClick={() => setSelectedUserModal(null)} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-4">
+                {u.avatar ? (
+                  <img src={u.avatar} alt={u.fullName} className="w-14 h-14 rounded-2xl object-cover border border-slate-200" />
+                ) : (
+                  <div className="w-14 h-14 rounded-2xl bg-brand-100 text-brand-700 font-extrabold text-lg flex items-center justify-center">
+                    {(u.fullName || 'RH').substring(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-bold text-base text-slate-900">{u.fullName}</h4>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      u.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                    }`}>
+                      {u.status === 'ACTIVE' ? 'Đang hoạt động' : 'Đã bị khóa'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
+                    <Mail className="w-3.5 h-3.5 text-slate-400" /> {u.email}
+                  </p>
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                    <Phone className="w-3.5 h-3.5 text-slate-400" /> {u.phoneNumber || u.phone} • Tham gia: {u.joinedDate}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-100 text-xs space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400">Mã định danh (UID):</span>
+                  <span className="font-mono font-bold text-slate-700 truncate">{u.id}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400">Vai trò hiện tại:</span>
+                  <span className="font-bold text-brand-700">
+                    {u.role === 'LANDLORD' ? 'Chủ trọ cơ sở (LANDLORD)' : u.role === 'ADMIN' ? 'Quản trị viên (ADMIN)' : 'Khách thuê sinh viên (TENANT)'}
+                  </span>
+                </div>
+                {u.role === 'LANDLORD' && (
+                  <>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Bảo lãnh & KYC:</span>
+                      <span className={`font-bold ${u.isVerified ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {u.isVerified ? `Đã xác minh (${u.guaranteeSignedDate || 'Hoạt động'})` : 'Chưa xác minh Bảo lãnh'}
+                      </span>
+                    </div>
+                    {u.cccd && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">CCCD / GPKD:</span>
+                        <span className="font-mono font-semibold text-slate-700">{u.cccd}{u.gpkd ? ` • ${u.gpkd}` : ''}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {u.status === 'BANNED' && u.banReason && (
+                  <div className="mt-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                    <strong>Lý do khóa ({u.bannedAtFormatted || 'Gần đây'}):</strong> {u.banReason}
+                  </div>
+                )}
+              </div>
+
+              {/* Thống kê hoạt động Live từ Firestore */}
+              {u.role !== 'ADMIN' && summary && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">Hoạt Động Thực Tế Trên Hệ Thống</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    {u.role === 'LANDLORD' ? (
+                      <>
+                        <div className="bg-brand-50/70 rounded-xl p-3 border border-brand-100">
+                          <p className="text-lg font-black text-brand-700">{summary.ownedRoomsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Phòng đăng ({summary.rentedOwnedRooms} thuê)</p>
+                        </div>
+                        <div className="bg-indigo-50/70 rounded-xl p-3 border border-indigo-100">
+                          <p className="text-lg font-black text-indigo-700">{summary.contractsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Hợp đồng ({summary.activeContracts} chạy)</p>
+                        </div>
+                        <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-100">
+                          <p className="text-lg font-black text-emerald-700">{summary.paidBillsCount}/{summary.billsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Hóa đơn đã thu</p>
+                        </div>
+                        <div className="bg-rose-50/70 rounded-xl p-3 border border-rose-100">
+                          <p className="text-lg font-black text-rose-700">{summary.reportsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Báo cáo liên quan</p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="bg-sky-50/70 rounded-xl p-3 border border-sky-100">
+                          <p className="text-lg font-black text-sky-700">{summary.appointmentsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Lịch hẹn xem phòng</p>
+                        </div>
+                        <div className="bg-indigo-50/70 rounded-xl p-3 border border-indigo-100">
+                          <p className="text-lg font-black text-indigo-700">{summary.contractsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Hợp đồng ({summary.activeContracts} chạy)</p>
+                        </div>
+                        <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-100">
+                          <p className="text-lg font-black text-emerald-700">{summary.paidBillsCount}/{summary.billsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Hóa đơn đã đóng</p>
+                        </div>
+                        <div className="bg-amber-50/70 rounded-xl p-3 border border-amber-100">
+                          <p className="text-lg font-black text-amber-700">{summary.reportsCount}</p>
+                          <p className="text-[10px] font-semibold text-slate-500">Phản ánh đã gửi</p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {summary.paidBillsSum > 0 && (
+                    <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 font-semibold">
+                      💵 Tổng tiền hóa đơn đã thanh toán xác nhận: {formatVnd(summary.paidBillsSum)}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Hành động phân quyền & khóa tài khoản */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+                {u.role !== 'ADMIN' ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      disabled={isBusy}
+                      onClick={() => handleSwitchUserRole(u, u.role === 'LANDLORD' ? 'TENANT' : 'LANDLORD')}
+                      className="px-3.5 py-2 text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-50 border border-brand-200 rounded-xl transition flex items-center gap-1.5"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                      Chuyển sang {u.role === 'LANDLORD' ? 'Khách thuê' : 'Chủ trọ'}
+                    </button>
+                    <button
+                      disabled={isBusy}
+                      onClick={() => handleRequestToggleBanUser(u)}
+                      className={`px-3.5 py-2 text-xs font-bold disabled:opacity-50 rounded-xl transition flex items-center gap-1.5 ${
+                        u.status === 'ACTIVE'
+                          ? 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200'
+                          : 'text-white bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                    >
+                      {u.status === 'ACTIVE' ? (
+                        <>
+                          <Lock className="w-3.5 h-3.5" /> Khóa Tài Khoản
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="w-3.5 h-3.5" /> Mở Khóa Tài Khoản
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-400 italic">Tài khoản Quản trị viên được bảo vệ hệ thống</span>
+                )}
+
+                <button
+                  onClick={() => setSelectedUserModal(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition ml-auto"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL CHI TIẾT PHÒNG */}
       {selectedRoomModal && (

@@ -18,16 +18,17 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Logo Icon Container (Khung bo góc 24dp) -->
+        <!-- Logo Icon Container (Khung bo góc 22dp) -->
         <FrameLayout
             android:layout_width="96dp"
             android:layout_height="96dp"
             android:layout_marginBottom="@dimen/spacing_large"
-            android:background="@drawable/bg_logo_card">
+            android:background="@drawable/bg_logo_card"
+            android:elevation="4dp">
 
             <ImageView
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/ic_renthub_logo" />

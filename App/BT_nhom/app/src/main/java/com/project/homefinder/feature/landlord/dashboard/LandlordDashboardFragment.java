@@ -56,15 +56,11 @@ public class LandlordDashboardFragment extends Fragment {
         });
 
         // 2. Nút Chuông Thông báo
-        binding.btnHeaderNotification.setOnClickListener(v -> {
-            Navigation.findNavController(requireView()).navigate(R.id.notificationsFragment);
-        });
+        binding.btnHeaderNotification.setOnClickListener(v -> navigateSafely(R.id.notificationsFragment));
 
         // 3. Nút Đăng tin phòng mới (Chuyển thẳng vào form tạo tin)
         binding.btnPostNewRoom.setOnClickListener(v -> {
-            try {
-                Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_post_room);
-            } catch (Exception e) {
+            if (!navigateSafely(R.id.action_landlord_to_post_room)) {
                 showPostRoomDialog();
             }
         });
@@ -82,19 +78,19 @@ public class LandlordDashboardFragment extends Fragment {
         // 6. Xem tất cả lịch hẹn
         binding.btnViewAllAppointments.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
+            navigateSafely(R.id.action_landlord_to_appointments);
         });
 
         // 7. Bấm thẻ Chờ duyệt chuyển đến Lịch hẹn
         binding.cardPendingAppointments.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
+            navigateSafely(R.id.action_landlord_to_appointments);
         });
 
         // 8. Bấm link Chi tiết hoặc các thẻ Thống kê phòng chuyển sang Quản lý phòng
         View.OnClickListener openRoomsListener = v -> {
             updateBottomNavSelection(1);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_rooms);
+            navigateSafely(R.id.action_landlord_to_rooms);
         };
         binding.tvDetailedStatsLink.setOnClickListener(openRoomsListener);
         binding.cardTotalRooms.setOnClickListener(openRoomsListener);
@@ -306,7 +302,7 @@ public class LandlordDashboardFragment extends Fragment {
 
         binding.cardAppointment1.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
+            navigateSafely(R.id.action_landlord_to_appointments);
         });
         binding.btnConfirmApt1.setOnClickListener(v -> {
             if (!isAdded() || binding == null) return;
@@ -350,7 +346,7 @@ public class LandlordDashboardFragment extends Fragment {
 
         binding.cardAppointment2.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
+            navigateSafely(R.id.action_landlord_to_appointments);
         });
         binding.btnConfirmApt2.setOnClickListener(v -> {
             if (!isAdded() || binding == null) return;
@@ -373,18 +369,32 @@ public class LandlordDashboardFragment extends Fragment {
 
         binding.navTabMyRooms.setOnClickListener(v -> {
             updateBottomNavSelection(1);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_rooms);
+            navigateSafely(R.id.action_landlord_to_rooms);
         });
 
         binding.navTabAppointments.setOnClickListener(v -> {
             updateBottomNavSelection(2);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_appointments);
+            navigateSafely(R.id.action_landlord_to_appointments);
         });
 
         binding.navTabProfile.setOnClickListener(v -> {
             updateBottomNavSelection(3);
-            Navigation.findNavController(requireView()).navigate(R.id.action_landlord_to_profile);
+            navigateSafely(R.id.action_landlord_to_profile);
         });
+    }
+
+    private boolean navigateSafely(@androidx.annotation.IdRes int actionOrDestId) {
+        if (!isAdded() || getView() == null) return false;
+        try {
+            NavController navController = Navigation.findNavController(requireView());
+            androidx.navigation.NavDestination current = navController.getCurrentDestination();
+            if (current != null && (current.getAction(actionOrDestId) != null
+                    || navController.getGraph().findNode(actionOrDestId) != null)) {
+                navController.navigate(actionOrDestId);
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private void updateBottomNavSelection(int selectedIndex) {
@@ -427,10 +437,7 @@ public class LandlordDashboardFragment extends Fragment {
                 .setSubtitle("Bạn muốn đăng thêm phòng trọ mới vào hệ thống RentHub để tiếp cận sinh viên quanh trường ĐH?")
                 .addInfoRow("Trạng thái", "Sẵn sàng đăng tin tiếp cận sinh viên", false)
                 .addInfoRow("Phòng còn trống", available + " phòng", false)
-                .setPrimaryButton("Bắt đầu đăng", dialog -> {
-                    NavController navController = Navigation.findNavController(requireView());
-                    navController.navigate(R.id.action_landlord_to_post_room);
-                })
+                .setPrimaryButton("Bắt đầu đăng", dialog -> navigateSafely(R.id.action_landlord_to_post_room))
                 .setSecondaryButton("Để sau", null)
                 .show();
     }

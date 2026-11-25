@@ -219,7 +219,17 @@ public class TenantProfileFragment extends BaseFragment<FragmentTenantProfileBin
         });
 
         viewModel.contractsCount.observe(getViewLifecycleOwner(), count -> {
-            binding.tvContractsCount.setText(String.valueOf(count));
+            binding.tvContractsCount.setText(String.valueOf(count != null ? count : 0));
+        });
+
+        viewModel.pendingContractsCount.observe(getViewLifecycleOwner(), pending -> updateContractsBadgeHighlight());
+        viewModel.unpaidBillsCount.observe(getViewLifecycleOwner(), unpaid -> updateContractsBadgeHighlight());
+
+        viewModel.contractActionToast.observe(getViewLifecycleOwner(), msg -> {
+            if (msg != null && !msg.isEmpty()) {
+                showToast(msg);
+                viewModel.consumeContractActionToast();
+            }
         });
     }
 
@@ -311,67 +321,86 @@ public class TenantProfileFragment extends BaseFragment<FragmentTenantProfileBin
                 .show();
     }
 
+    private void updateContractsBadgeHighlight() {
+        if (binding == null || getContext() == null) return;
+        int pending = viewModel.pendingContractsCount.getValue() != null ? viewModel.pendingContractsCount.getValue() : 0;
+        int unpaid = viewModel.unpaidBillsCount.getValue() != null ? viewModel.unpaidBillsCount.getValue() : 0;
+        if (pending > 0 || unpaid > 0) {
+            binding.tvContractsCount.setTextColor(ContextCompat.getColor(requireContext(), R.color.favorite_red));
+        } else {
+            binding.tvContractsCount.setTextColor(ContextCompat.getColor(requireContext(), R.color.primary));
+        }
+    }
+
     private void showContractsDialog() {
         if (!isAdded() || getContext() == null) return;
 
-        User user = viewModel.user.getValue();
-        String phone = user != null && user.getPhoneNumber() != null ? user.getPhoneNumber().trim() : "";
-        if (phone.isEmpty()) {
+        java.util.List<com.project.homefinder.core.data.model.RentalRecord> records = viewModel.tenantContracts.getValue();
+        java.util.List<com.project.homefinder.core.data.model.MonthlyBill> allBills = viewModel.tenantBills.getValue();
+        int unpaidBills = viewModel.unpaidBillsCount.getValue() != null ? viewModel.unpaidBillsCount.getValue() : 0;
+
+        if (records == null || records.isEmpty()) {
+            if (allBills != null && !allBills.isEmpty()) {
+                showTenantBillsDialog(null);
+                return;
+            }
             showEmptyContractsDialog();
             return;
         }
 
-        com.project.homefinder.core.data.repository.RentalRecordRepository.getInstance()
-                .fetchRecordsForTenantPhoneFromFirestore(phone, new com.project.homefinder.core.data.repository.RentalRecordRepository.Callback<java.util.List<com.project.homefinder.core.data.model.RentalRecord>>() {
-                    @Override
-                    public void onSuccess(java.util.List<com.project.homefinder.core.data.model.RentalRecord> records) {
-                        if (!isAdded() || getContext() == null) return;
-                        if (records == null || records.isEmpty()) {
-                            showEmptyContractsDialog();
-                            return;
-                        }
-                        String[] contractItems = new String[records.size()];
-                        java.text.DecimalFormat df = new java.text.DecimalFormat("#,###");
-                        for (int i = 0; i < records.size(); i++) {
-                            com.project.homefinder.core.data.model.RentalRecord rec = records.get(i);
-                            String statusTag = com.project.homefinder.core.data.model.RentalRecord.STATUS_ACTIVE.equalsIgnoreCase(rec.getStatus())
-                                    ? "🟢 [Đang hiệu lực]" : "⚪ [Đã thanh lý]";
-                            contractItems[i] = statusTag + " " + rec.getId() + "\n"
-                                    + (rec.getRoomCode() != null ? rec.getRoomCode() + " • " : "")
-                                    + (rec.getBuildingName() != null ? rec.getBuildingName() : "")
-                                    + " • " + df.format(rec.getMonthlyPrice()) + " đ/tháng";
-                        }
-                        RentHubDialog.builder(requireContext())
-                                .setTheme(RentHubDialog.THEME_PRIMARY)
-                                .setIcon("📄")
-                                .setTitle("Hợp đồng thuê phòng (" + records.size() + ")")
-                                .setSubtitle("Danh sách hợp đồng thực tế của bạn trên hệ thống RentHub.")
-                                .setOptions(contractItems, -1, (dialog, which) -> {
-                                    dialog.dismiss();
-                                    com.project.homefinder.core.data.model.RentalRecord rec = records.get(which);
-                                    showContractDetailDialog(
-                                            rec.getId(),
-                                            com.project.homefinder.core.data.model.RentalRecord.STATUS_ACTIVE.equalsIgnoreCase(rec.getStatus()) ? "Đang hiệu lực ✓" : "Đã thanh lý",
-                                            rec.getRoomCode() != null ? rec.getRoomCode() : "Phòng thuê",
-                                            rec.getBuildingName() != null ? rec.getBuildingName() : "",
-                                            "Chủ nhà trọ",
-                                            "",
-                                            df.format(rec.getMonthlyPrice()) + " đ/tháng",
-                                            df.format(rec.getDepositAmount()) + " đ",
-                                            (rec.getStartDate() != null ? rec.getStartDate() : "") + " - " + (rec.getLeaseEndDate() != null ? rec.getLeaseEndDate() : ""),
-                                            rec.getNote() != null ? rec.getNote() : ""
-                                    );
-                                })
-                                .setSecondaryButton("Đóng", null)
-                                .show();
-                    }
+        String[] contractItems = new String[records.size()];
+        java.text.DecimalFormat df = new java.text.DecimalFormat("#,###");
+        int pendingSignCount = 0;
+        for (int i = 0; i < records.size(); i++) {
+            com.project.homefinder.core.data.model.RentalRecord rec = records.get(i);
+            String statusTag;
+            if (rec.isPendingConfirm()) {
+                pendingSignCount++;
+                statusTag = "🟡 [Chờ bạn ký xác nhận]";
+            } else if (rec.isRenewalRequested()) {
+                statusTag = "🔵 [Đang xin gia hạn]";
+            } else if (rec.isCheckoutRequested()) {
+                statusTag = "🟠 [Đang báo trả phòng]";
+            } else if (rec.isActive()) {
+                statusTag = "🟢 [Đang hiệu lực]";
+            } else if (rec.isRejected()) {
+                statusTag = "🔴 [Đã từ chối / Hủy]";
+            } else {
+                statusTag = "⚪ [Đã thanh lý]";
+            }
+            contractItems[i] = statusTag + " #" + (rec.getId() != null ? rec.getId() : "HD") + "\n"
+                    + (rec.getRoomCode() != null ? rec.getRoomCode() + " • " : "")
+                    + (rec.getBuildingName() != null ? rec.getBuildingName() : "")
+                    + " • " + df.format(rec.getMonthlyPrice()) + " đ/tháng";
+        }
 
-                    @Override
-                    public void onError(String errorMessage) {
-                        if (!isAdded() || getContext() == null) return;
-                        showEmptyContractsDialog();
+        String subtitle = pendingSignCount > 0
+                ? ("Bạn có " + pendingSignCount + " hợp đồng mới đang chờ ký xác nhận. Chạm để xem chi tiết.")
+                : (unpaidBills > 0
+                ? ("Bạn có " + unpaidBills + " hóa đơn tiền phòng hàng tháng chưa thanh toán.")
+                : "Danh sách hợp đồng thuê phòng thực tế của bạn trên hệ thống RentHub.");
+
+        RentHubDialog.Builder builder = RentHubDialog.builder(requireContext())
+                .setTheme((pendingSignCount > 0 || unpaidBills > 0) ? RentHubDialog.THEME_WARNING : RentHubDialog.THEME_PRIMARY)
+                .setIcon("📄")
+                .setTitle("Hợp đồng thuê phòng (" + records.size() + ")")
+                .setSubtitle(subtitle)
+                .setOptions(contractItems, -1, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which >= 0 && which < records.size()) {
+                        showContractDetailDialog(records.get(which));
                     }
-                });
+                })
+                .setSecondaryButton("Đóng", null);
+
+        if (allBills != null && !allBills.isEmpty()) {
+            String billBtnLabel = unpaidBills > 0
+                    ? ("💰 Hóa đơn tháng (" + unpaidBills + " chưa đóng)")
+                    : ("💰 Hóa đơn hàng tháng (" + allBills.size() + ")");
+            builder.setNeutralButton(billBtnLabel, d -> showTenantBillsDialog(null));
+        }
+
+        builder.show();
     }
 
     private void showEmptyContractsDialog() {
@@ -379,44 +408,300 @@ public class TenantProfileFragment extends BaseFragment<FragmentTenantProfileBin
                 .setTheme(RentHubDialog.THEME_PRIMARY)
                 .setIcon("📄")
                 .setTitle("Hợp đồng thuê phòng (0)")
-                .setSubtitle("Bạn chưa ký kết hợp đồng thuê phòng nào trên nền tảng RentHub.")
+                .setSubtitle("Bạn chưa có hợp đồng thuê phòng nào trên nền tảng RentHub.")
                 .addInfoRow("Trạng thái", "Chưa có hợp đồng hiệu lực", false)
-                .addInfoRow("Hướng dẫn", "Hợp đồng điện tử sẽ xuất hiện sau khi bạn đặt phòng và hoàn tất thủ tục với chủ trọ", false)
+                .addInfoRow("Hướng dẫn", "Sau khi xem phòng trực tiếp, chủ trọ sẽ gửi hợp đồng điện tử về đây để bạn xác nhận ký.", false)
                 .setPrimaryButton("Đã hiểu", null)
                 .show();
     }
 
-    private void showContractDetailDialog(
-            String code, String status, String roomTitle, String address,
-            String landlordName, String landlordPhone, String rentPrice,
-            String depositInfo, String duration, String utilities
-    ) {
-        if (!isAdded() || getContext() == null) return;
-        RentHubDialog.builder(requireContext())
-                .setTheme(RentHubDialog.THEME_SUCCESS)
+    private void showContractDetailDialog(com.project.homefinder.core.data.model.RentalRecord rec) {
+        if (!isAdded() || getContext() == null || rec == null) return;
+        java.text.DecimalFormat df = new java.text.DecimalFormat("#,###");
+        String code = rec.getId() != null && !rec.getId().trim().isEmpty() ? rec.getId().trim() : "HD";
+        String roomLabel = (rec.getRoomCode() != null ? rec.getRoomCode() : "Phòng thuê")
+                + (rec.getRoomTitle() != null && !rec.getRoomTitle().trim().isEmpty()
+                ? (" — " + rec.getRoomTitle().trim()) : "");
+        String address = rec.getBuildingName() != null && !rec.getBuildingName().trim().isEmpty()
+                ? rec.getBuildingName().trim() : "Cơ sở RentHub";
+        String landlordName = rec.getLandlordName() != null && !rec.getLandlordName().trim().isEmpty()
+                ? rec.getLandlordName().trim() : "Chủ nhà trọ";
+        String landlordPhone = rec.getLandlordPhone() != null ? rec.getLandlordPhone().trim() : "";
+        String landlordDisplay = landlordPhone.isEmpty() ? landlordName : (landlordName + " • " + landlordPhone);
+        String duration = (rec.getStartDate() != null ? rec.getStartDate() : "--")
+                + " → " + (rec.getLeaseEndDate() != null ? rec.getLeaseEndDate() : "--");
+        String utilities = rec.getUtilitiesInfo() != null && !rec.getUtilitiesInfo().trim().isEmpty()
+                ? rec.getUtilitiesInfo().trim() : "Theo thỏa thuận thực tế";
+
+        RentHubDialog.Builder builder = RentHubDialog.builder(requireContext())
                 .setIcon("📑")
-                .setTitle("Hợp đồng " + code)
-                .setSubtitle(roomTitle)
-                .addInfoRow("Trạng thái", status, true)
+                .setTitle("Hợp đồng #" + code)
+                .setSubtitle(roomLabel)
+                .addInfoRow("Trạng thái", rec.getStatusDisplayLabel(), true)
                 .addInfoRow("Địa chỉ", address)
-                .addInfoRow("Chủ nhà", landlordName + " • " + landlordPhone)
-                .addInfoRow("Giá thuê", rentPrice, true)
-                .addInfoRow("Tiền đặt cọc", depositInfo)
+                .addInfoRow("Chủ nhà", landlordDisplay)
+                .addInfoRow("Giá thuê", df.format(rec.getMonthlyPrice()) + " đ/tháng", true)
+                .addInfoRow("Tiền đặt cọc", df.format(rec.getDepositAmount()) + " đ")
                 .addInfoRow("Thời hạn", duration)
-                .addInfoRow("Điện / Nước", utilities)
-                .setPrimaryButton("📞 Gọi chủ trọ", d -> dialHotline(landlordPhone))
-                .setNeutralButton("📥 Tải bản PDF hợp đồng", d -> {
-                    if (isAdded() && getContext() != null) {
-                        NotificationHelper.addNotification(
-                                requireContext(),
-                                "📄 Đã lưu hợp đồng điện tử " + code,
-                                "Bản sao hợp đồng '" + roomTitle + "' đã được lưu vào hồ sơ của bạn."
-                        );
-                    }
-                    showToast("Đã tải hợp đồng " + code + " về máy!");
+                .addInfoRow("Điện / Nước", utilities);
+
+        if (rec.getTenantRequestNote() != null && !rec.getTenantRequestNote().trim().isEmpty()) {
+            builder.addInfoRow("Yêu cầu đang chờ", rec.getTenantRequestNote().trim(), true);
+        } else if (rec.getNote() != null && !rec.getNote().trim().isEmpty()) {
+            builder.addInfoRow("Ghi chú", rec.getNote().trim());
+        }
+
+        // Gắn thẻ Mã QR định danh & đối chiếu hợp đồng điện tử ngay trong hộp thoại
+        builder.setCustomView(com.project.homefinder.core.util.QrCodeGenerator.createContractQrCardView(requireContext(), rec));
+
+        if (rec.isPendingConfirm()) {
+            builder.setTheme(RentHubDialog.THEME_WARNING)
+                    .setPrimaryButton("✍️ Đồng ý & Ký hợp đồng", d -> viewModel.acceptRentalContract(rec))
+                    .setSecondaryButton("Từ chối", d -> showRejectContractReasonDialog(rec))
+                    .setNeutralButton("📥 Xuất PDF", d -> exportContractPdf(rec));
+        } else if (rec.isActive()) {
+            builder.setTheme(RentHubDialog.THEME_SUCCESS)
+                    .setPrimaryButton("🔄 Gia hạn / Trả phòng", d -> showTenantLeaseActionsDialog(rec))
+                    .setNeutralButton("📥 Xuất bản PDF", d -> exportContractPdf(rec))
+                    .setSecondaryButton("📞 Gọi chủ trọ", d -> {
+                        if (landlordPhone.isEmpty()) {
+                            showToast("Chủ trọ chưa cập nhật số điện thoại");
+                        } else {
+                            dialHotline(landlordPhone);
+                        }
+                    });
+        } else {
+            builder.setTheme(RentHubDialog.THEME_PRIMARY)
+                    .setPrimaryButton("📥 Xuất bản PDF", d -> exportContractPdf(rec))
+                    .setNeutralButton("📞 Gọi chủ trọ", d -> {
+                        if (landlordPhone.isEmpty()) {
+                            showToast("Chủ trọ chưa cập nhật số điện thoại");
+                        } else {
+                            dialHotline(landlordPhone);
+                        }
+                    })
+                    .setSecondaryButton("Quay lại danh sách", d -> showContractsDialog());
+        }
+
+        builder.show();
+    }
+
+    private void showRejectContractReasonDialog(com.project.homefinder.core.data.model.RentalRecord rec) {
+        if (!isAdded() || getContext() == null || rec == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        EditText etReason = new EditText(requireContext());
+        etReason.setHint("Nhập lý do từ chối (tùy chọn)...");
+        etReason.setMinLines(2);
+        etReason.setTextSize(13.5f);
+        etReason.setBackgroundResource(R.drawable.bg_input_field_white);
+        int pad = (int) (12 * density);
+        etReason.setPadding(pad, pad, pad, pad);
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_DANGER)
+                .setIcon("❌")
+                .setTitle("Từ chối hợp đồng thuê?")
+                .setSubtitle("Chủ trọ sẽ nhận được thông báo nếu bạn không đồng ý các điều khoản hợp đồng này.")
+                .setCustomView(etReason)
+                .setPrimaryButton("Xác nhận từ chối", d -> {
+                    String reason = etReason.getText() != null ? etReason.getText().toString().trim() : "";
+                    viewModel.rejectRentalContract(rec, reason);
                 })
-                .setSecondaryButton("Quay lại danh sách", d -> showContractsDialog())
+                .setSecondaryButton("Quay lại", d -> showContractDetailDialog(rec))
                 .show();
+    }
+
+    private void showTenantLeaseActionsDialog(com.project.homefinder.core.data.model.RentalRecord rec) {
+        if (!isAdded() || getContext() == null || rec == null) return;
+        String[] actions = {
+                "💰 Xem hóa đơn tiền phòng hàng tháng\nKiểm tra tiền điện/nước, hạn đóng & xác nhận thanh toán",
+                "📅 Xin gia hạn hợp đồng thêm 6 tháng\nHạn dự kiến mới: " + com.project.homefinder.core.data.model.RentalRecord.addMonthsToDate(rec.getLeaseEndDate(), 6),
+                "📅 Xin gia hạn hợp đồng thêm 12 tháng\nHạn dự kiến mới: " + com.project.homefinder.core.data.model.RentalRecord.addMonthsToDate(rec.getLeaseEndDate(), 12),
+                "🚪 Gửi yêu cầu trả phòng & thanh lý hợp đồng\nThông báo tới chủ trọ để hoàn tất bàn giao phòng"
+        };
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_PRIMARY)
+                .setIcon("🔄")
+                .setTitle("Thao tác hợp đồng thuê")
+                .setSubtitle("Chọn thao tác cho phòng " + (rec.getRoomCode() != null ? rec.getRoomCode() : "") + ":")
+                .setOptions(actions, -1, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) {
+                        showTenantBillsDialog(rec.getRoomId());
+                    } else if (which == 1) {
+                        viewModel.requestRenewal(rec, 6, "");
+                    } else if (which == 2) {
+                        viewModel.requestRenewal(rec, 12, "");
+                    } else if (which == 3) {
+                        showRequestCheckoutConfirmDialog(rec);
+                    }
+                })
+                .setSecondaryButton("Đóng", null)
+                .show();
+    }
+
+    private void showTenantBillsDialog(String filterRoomId) {
+        if (!isAdded() || getContext() == null) return;
+        java.util.List<com.project.homefinder.core.data.model.MonthlyBill> all = viewModel.tenantBills.getValue();
+        java.util.List<com.project.homefinder.core.data.model.MonthlyBill> filtered = new java.util.ArrayList<>();
+        if (all != null) {
+            for (com.project.homefinder.core.data.model.MonthlyBill b : all) {
+                if (b == null) continue;
+                if (filterRoomId == null || filterRoomId.trim().isEmpty()
+                        || filterRoomId.trim().equals(b.getRoomId())) {
+                    filtered.add(b);
+                }
+            }
+        }
+        if (filtered.isEmpty()) {
+            RentHubDialog.builder(requireContext())
+                    .setTheme(RentHubDialog.THEME_PRIMARY)
+                    .setIcon("🧾")
+                    .setTitle("Hóa đơn tiền phòng (0)")
+                    .setSubtitle("Chủ trọ chưa gửi hóa đơn tiền phòng hàng tháng nào cho bạn.")
+                    .setPrimaryButton("Đã hiểu", null)
+                    .show();
+            return;
+        }
+
+        String[] items = new String[filtered.size()];
+        for (int i = 0; i < filtered.size(); i++) {
+            com.project.homefinder.core.data.model.MonthlyBill b = filtered.get(i);
+            String badge = b.isPaid() ? "🟢 [Đã đóng]"
+                    : (b.isPaidPendingConfirm() ? "🔵 [Chờ chủ trọ xác nhận]"
+                    : (b.isOverdue(System.currentTimeMillis()) ? "🔴 [Quá hạn đóng]" : "🟡 [Chờ thanh toán]"));
+            items[i] = badge + " Tháng " + b.getBillingMonth() + " • " + b.getRoomCode() + "\n"
+                    + "Tổng: " + b.getFormattedTotal() + " • Hạn đóng: " + b.getDueDateStr();
+        }
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_PRIMARY)
+                .setIcon("💰")
+                .setTitle("Hóa đơn hàng tháng (" + filtered.size() + ")")
+                .setSubtitle("Chạm vào từng tháng để xem chi tiết điện/nước và xác nhận thanh toán.")
+                .setOptions(items, -1, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which >= 0 && which < filtered.size()) {
+                        showTenantBillDetailDialog(filtered.get(which), filterRoomId);
+                    }
+                })
+                .setSecondaryButton("Đóng", null)
+                .show();
+    }
+
+    private void showTenantBillDetailDialog(com.project.homefinder.core.data.model.MonthlyBill bill, String filterRoomId) {
+        if (!isAdded() || getContext() == null || bill == null) return;
+        RentHubDialog.Builder builder = RentHubDialog.builder(requireContext())
+                .setIcon("🧾")
+                .setTitle("Hóa đơn tháng " + bill.getBillingMonth())
+                .setSubtitle("Phòng " + bill.getRoomCode() + " • " + bill.getBuildingName())
+                .addInfoRow("Trạng thái", bill.getStatusDisplayLabel(), true)
+                .addInfoRow("Tiền phòng", com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getRoomPrice()))
+                .addInfoRow("Tiền điện", bill.getElectricOld() + " → " + bill.getElectricNew()
+                        + " (" + bill.getElectricUsed() + " kWh × "
+                        + com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getElectricUnitPrice())
+                        + ") = " + com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getElectricCost()))
+                .addInfoRow("Tiền nước", bill.getWaterUnits() + " × "
+                        + com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getWaterUnitPrice())
+                        + " = " + com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getWaterCost()))
+                .addInfoRow("Phí dịch vụ / Wifi", com.project.homefinder.core.data.repository.MonthlyBillRepository.formatCurrency(bill.getServiceFee()))
+                .addInfoRow("TỔNG CẦN ĐÓNG", bill.getFormattedTotal(), true)
+                .addInfoRow("Hạn đóng tiền", bill.getDueDateStr() + " (Tự nhắc trước 24h & đúng hạn)");
+
+        if (!bill.getNote().isEmpty()) {
+            builder.addInfoRow("Ghi chú", bill.getNote());
+        }
+
+        if (bill.isUnpaid()) {
+            builder.setTheme(RentHubDialog.THEME_WARNING)
+                    .setPrimaryButton("✅ Tôi đã thanh toán", d -> showConfirmBillPaymentNoteDialog(bill))
+                    .setNeutralButton("📞 Gọi chủ trọ", d -> {
+                        if (bill.getLandlordPhone().isEmpty()) {
+                            showToast("Chủ trọ chưa cập nhật số điện thoại");
+                        } else {
+                            dialHotline(bill.getLandlordPhone());
+                        }
+                    })
+                    .setSecondaryButton("Quay lại", d -> showTenantBillsDialog(filterRoomId));
+        } else {
+            builder.setTheme(bill.isPaid() ? RentHubDialog.THEME_SUCCESS : RentHubDialog.THEME_PRIMARY)
+                    .setPrimaryButton("Đóng", null)
+                    .setSecondaryButton("Quay lại", d -> showTenantBillsDialog(filterRoomId));
+        }
+        builder.show();
+    }
+
+    private void showConfirmBillPaymentNoteDialog(com.project.homefinder.core.data.model.MonthlyBill bill) {
+        if (!isAdded() || getContext() == null || bill == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        EditText etNote = new EditText(requireContext());
+        etNote.setHint("Ghi chú (VD: Đã chuyển khoản VCB / Đóng tiền mặt)...");
+        etNote.setMinLines(2);
+        etNote.setTextSize(13.5f);
+        etNote.setBackgroundResource(R.drawable.bg_input_field_white);
+        int pad = (int) (12 * density);
+        etNote.setPadding(pad, pad, pad, pad);
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_PRIMARY)
+                .setIcon("💵")
+                .setTitle("Xác nhận đã đóng " + bill.getFormattedTotal() + "?")
+                .setSubtitle("Chủ trọ sẽ nhận được thông báo Realtime để xác nhận đã nhận tiền tháng " + bill.getBillingMonth() + ".")
+                .setCustomView(etNote)
+                .setPrimaryButton("Gửi xác nhận thanh toán", d -> {
+                    String note = etNote.getText() != null ? etNote.getText().toString().trim() : "";
+                    viewModel.reportBillPaid(bill, note);
+                })
+                .setSecondaryButton("Hủy", null)
+                .show();
+    }
+
+    private void showRequestCheckoutConfirmDialog(com.project.homefinder.core.data.model.RentalRecord rec) {
+        if (!isAdded() || getContext() == null || rec == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        EditText etNote = new EditText(requireContext());
+        etNote.setHint("Ghi chú ngày dự kiến trả phòng / lý do (tùy chọn)...");
+        etNote.setMinLines(2);
+        etNote.setTextSize(13.5f);
+        etNote.setBackgroundResource(R.drawable.bg_input_field_white);
+        int pad = (int) (12 * density);
+        etNote.setPadding(pad, pad, pad, pad);
+
+        RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_WARNING)
+                .setIcon("🚪")
+                .setTitle("Gửi yêu cầu trả phòng?")
+                .setSubtitle("Chủ trọ sẽ nhận thông báo Realtime và tiến hành xác nhận bàn giao / thanh lý hợp đồng.")
+                .setCustomView(etNote)
+                .setPrimaryButton("Gửi yêu cầu trả phòng", d -> {
+                    String note = etNote.getText() != null ? etNote.getText().toString().trim() : "";
+                    viewModel.requestCheckout(rec, note);
+                })
+                .setSecondaryButton("Hủy", null)
+                .show();
+    }
+
+    private void exportContractPdf(com.project.homefinder.core.data.model.RentalRecord rec) {
+        if (!isAdded() || getContext() == null || rec == null) return;
+        showToast("Đang tạo file PDF hợp đồng...");
+        final Context appContext = requireContext().getApplicationContext();
+        final String code = rec.getId() != null ? rec.getId() : "HD";
+        com.project.homefinder.core.util.ContractPdfExporter.exportContractPdfAsync(appContext, rec, res -> {
+            if (res.success) {
+                NotificationHelper.addNotification(
+                        appContext,
+                        "📄 Đã xuất hợp đồng PDF #" + code,
+                        "Tệp đã được lưu tại: " + res.displayPath
+                );
+            }
+            if (!isAdded() || getContext() == null) return;
+            if (res.success) {
+                showToast("Đã xuất file PDF: " + res.displayPath);
+            } else {
+                showToast("Không thể xuất PDF: " + res.errorMessage);
+            }
+        });
     }
 
     private void showChangePasswordDialog() {

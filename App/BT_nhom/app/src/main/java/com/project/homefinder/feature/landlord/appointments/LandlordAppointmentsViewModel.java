@@ -100,8 +100,12 @@ public class LandlordAppointmentsViewModel extends ViewModel {
         String landlordId = (_user.getValue() != null && _user.getValue().getUserId() != null)
                 ? _user.getValue().getUserId().trim() : "";
 
-        // Giữ nguyên listener nếu đang lắng nghe đúng chủ trọ hiện tại
+        // Giữ nguyên listener nếu đang lắng nghe đúng chủ trọ hiện tại + quét lại lịch chờ duyệt quá hạn khi quay lại màn hình
         if (appointmentsListener != null && landlordId.equals(observingLandlordId)) {
+            if (appointmentRepository != null && !masterList.isEmpty()) {
+                appointmentRepository.expireOverduePendingAppointments(masterList);
+                recalculateCountsAndFilter();
+            }
             return;
         }
 

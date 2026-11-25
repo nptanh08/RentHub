@@ -140,14 +140,6 @@ public class LoginFragment extends BaseFragment<FragmentLoginBinding> {
             viewModel.login(email, password);
         });
 
-        // 4.1 & 4.2: Ẩn nút đăng nhập demo hardcode để bắt buộc xác thực bằng tài khoản Firebase thật
-        if (binding.btnQuickLandlord != null) {
-            binding.btnQuickLandlord.setVisibility(View.GONE);
-        }
-        if (binding.btnQuickTenant != null) {
-            binding.btnQuickTenant.setVisibility(View.GONE);
-        }
-
         // 5. Bấm nút Đăng nhập bằng Google
         binding.btnGoogleSignIn.setOnClickListener(v -> {
             hideKeyboard();

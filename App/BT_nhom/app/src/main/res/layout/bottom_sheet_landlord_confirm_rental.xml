@@ -113,7 +113,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:text="Phòng sẽ được chuyển sang 'Đã cho thuê', tự động ẩn tin và kích hoạt hợp đồng bảo lãnh RentHub."
+                android:text="Nếu khách đã có tài khoản RentHub, hợp đồng sẽ gửi sang app của khách để ký xác nhận 2 chiều. Với khách vãng lai, phòng chuyển ngay sang 'Đã cho thuê'."
                 android:textColor="@color/status_available"
                 android:textSize="12sp" />
         </LinearLayout>

@@ -200,6 +200,11 @@ public class LandlordAppointmentsAdapter extends BaseAdapter<Appointment, ItemLa
             binding.tvStatusBadge.setText(R.string.landlord_apt_status_pending);
             binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_rejected));
 
+            binding.tvCancelReasonBanner.setVisibility(View.VISIBLE);
+            binding.tvCancelReasonBanner.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFF8E1")));
+            binding.tvCancelReasonBanner.setTextColor(Color.parseColor("#E65100"));
+            binding.tvCancelReasonBanner.setText(item.formatPendingAutoCancelHint(System.currentTimeMillis()));
+
             binding.layoutDecisionStrip.setVisibility(View.VISIBLE);
             binding.btnRejectAppointment.setVisibility(View.VISIBLE);
             binding.btnRejectAppointment.setText(R.string.landlord_apt_btn_reject);

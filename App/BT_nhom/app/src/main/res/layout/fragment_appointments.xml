@@ -325,7 +325,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:lineSpacingExtra="2dp"
-                            android:text="Chủ nhà thường phản hồi lịch hẹn trong vòng 2 giờ. Bạn có thể gọi trực tiếp nếu cần gấp."
+                            android:text="Chủ nhà thường phản hồi lịch hẹn trong vòng 2 giờ. Nếu quá 2 giờ (hoặc quá giờ hẹn xem) chưa được duyệt, hệ thống sẽ tự động hủy lịch."
                             android:textColor="@color/on_surface"
                             android:textSize="11sp" />
                     </LinearLayout>

@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 
 import com.project.homefinder.core.base.BaseActivity;
+import com.project.homefinder.core.data.repository.MonthlyBillRepository;
 import com.project.homefinder.core.util.NetworkMonitor;
 import com.project.homefinder.core.util.NotificationHelper;
 import com.project.homefinder.databinding.ActivityMainBinding;
@@ -30,6 +31,9 @@ public class MainActivity extends BaseActivity<ActivityMainBinding> {
 
     @Inject
     NetworkMonitor networkMonitor;
+
+    @Inject
+    MonthlyBillRepository monthlyBillRepository;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean wasOffline = false;
@@ -129,9 +133,15 @@ public class MainActivity extends BaseActivity<ActivityMainBinding> {
         if (networkMonitor != null) {
             networkMonitor.startMonitoring();
         }
-        String uid = getSharedPreferences("renthub_prefs", MODE_PRIVATE).getString("user_id", "");
+        android.content.SharedPreferences prefs = getSharedPreferences("renthub_prefs", MODE_PRIVATE);
+        String uid = prefs.getString("user_id", "");
+        String role = prefs.getString("user_role", "TENANT");
         if (uid != null && !uid.trim().isEmpty()) {
             NotificationHelper.startRealtimeListener(this);
+            if (monthlyBillRepository != null && !"ADMIN".equalsIgnoreCase(role != null ? role.trim() : "")) {
+                boolean isLandlord = NotificationHelper.isCurrentDeviceLandlord(this);
+                monthlyBillRepository.checkDueBillsForSignedInUser(this, uid.trim(), isLandlord);
+            }
         }
     }
 

@@ -18,6 +18,22 @@ const COLLECTION_USERS = 'users';
 const COLLECTION_LANDLORDS = 'landlords';
 const COLLECTION_REPORTS = 'reports';
 const COLLECTION_NOTIFICATIONS = 'notifications';
+const COLLECTION_APPOINTMENTS = 'appointments';
+const COLLECTION_RENTAL_RECORDS = 'rental_records';
+const COLLECTION_MONTHLY_BILLS = 'monthly_bills';
+
+function toTimestampMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (typeof val === 'object' && typeof val.seconds === 'number') {
+    return val.seconds * 1000;
+  }
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+}
 
 function isValidWebImageUrl(url) {
   if (!url || typeof url !== 'string') return false;
@@ -105,6 +121,10 @@ function mapUserDoc(docSnap) {
     gpkd: data.gpkd || null,
     facilities: data.facilities || null,
     avatar: isValidWebImageUrl(data.avatarUrl || data.avatar) ? (data.avatarUrl || data.avatar) : null,
+    banReason: data.banReason || '',
+    bannedAt: toTimestampMs(data.bannedAt) || null,
+    bannedAtFormatted: data.bannedAt ? formatFirestoreDate(data.bannedAt) : null,
+    createdAtMs: toTimestampMs(data.createdAt),
     joinedDate: formatFirestoreDate(data.createdAt)
   };
 }
@@ -189,11 +209,22 @@ export async function refreshAllFromFirestore() {
   if (!db) return null;
 
   try {
-    const [roomsSnap, usersSnap, landlordsSnap, reportsSnap] = await Promise.all([
+    const [
+      roomsSnap,
+      usersSnap,
+      landlordsSnap,
+      reportsSnap,
+      appointmentsSnap,
+      contractsSnap,
+      billsSnap
+    ] = await Promise.all([
       getDocs(collection(db, COLLECTION_ROOMS)),
       getDocs(collection(db, COLLECTION_USERS)),
       getDocs(collection(db, COLLECTION_LANDLORDS)),
-      getDocs(collection(db, COLLECTION_REPORTS))
+      getDocs(collection(db, COLLECTION_REPORTS)),
+      getDocs(collection(db, COLLECTION_APPOINTMENTS)),
+      getDocs(collection(db, COLLECTION_RENTAL_RECORDS)),
+      getDocs(collection(db, COLLECTION_MONTHLY_BILLS))
     ]);
 
     const rooms = [];
@@ -217,7 +248,16 @@ export async function refreshAllFromFirestore() {
     const reports = [];
     reportsSnap.forEach(docSnap => reports.push({ id: docSnap.id, ...docSnap.data() }));
 
-    return { rooms, landlords, reports, users };
+    const appointments = [];
+    appointmentsSnap.forEach(docSnap => appointments.push({ id: docSnap.id, ...docSnap.data() }));
+
+    const rentalRecords = [];
+    contractsSnap.forEach(docSnap => rentalRecords.push({ id: docSnap.id, ...docSnap.data() }));
+
+    const monthlyBills = [];
+    billsSnap.forEach(docSnap => monthlyBills.push({ id: docSnap.id, ...docSnap.data() }));
+
+    return { rooms, landlords, reports, users, appointments, rentalRecords, monthlyBills };
   } catch (err) {
     console.warn('⚠️ Lỗi đồng bộ từ Firestore:', err);
     return null;
@@ -330,6 +370,60 @@ export function subscribeUsers(callback) {
       snapshot.forEach(docSnap => list.push(mapUserDoc(docSnap)));
       callback(list);
     }, (error) => console.warn("⚠️ Lỗi realtime listener 'users':", error.message));
+  } catch {
+    callback([]);
+    return () => {};
+  }
+}
+
+// 5B. LẮNG NGHE REALTIME COLLECTION 'appointments' (Phục vụ Tab 3 & Tab 4)
+export function subscribeAppointments(callback) {
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+  try {
+    return onSnapshot(collection(db, COLLECTION_APPOINTMENTS), (snapshot) => {
+      const list = [];
+      snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
+      callback(list);
+    }, (error) => console.warn("⚠️ Lỗi realtime listener 'appointments':", error.message));
+  } catch {
+    callback([]);
+    return () => {};
+  }
+}
+
+// 5C. LẮNG NGHE REALTIME COLLECTION 'rental_records' (Hợp đồng điện tử)
+export function subscribeRentalRecords(callback) {
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+  try {
+    return onSnapshot(collection(db, COLLECTION_RENTAL_RECORDS), (snapshot) => {
+      const list = [];
+      snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
+      callback(list);
+    }, (error) => console.warn("⚠️ Lỗi realtime listener 'rental_records':", error.message));
+  } catch {
+    callback([]);
+    return () => {};
+  }
+}
+
+// 5D. LẮNG NGHE REALTIME COLLECTION 'monthly_bills' (Hóa đơn tiền phòng hàng tháng)
+export function subscribeMonthlyBills(callback) {
+  if (!db) {
+    callback([]);
+    return () => {};
+  }
+  try {
+    return onSnapshot(collection(db, COLLECTION_MONTHLY_BILLS), (snapshot) => {
+      const list = [];
+      snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() }));
+      callback(list);
+    }, (error) => console.warn("⚠️ Lỗi realtime listener 'monthly_bills':", error.message));
   } catch {
     callback([]);
     return () => {};
@@ -661,18 +755,93 @@ export async function resolveReportInFirestore(reportId, actionType, note) {
   }
 }
 
-// 10. THAO TÁC KHÓA (BAN) HOẶC MỞ KHÓA TÀI KHOẢN NGƯỜI DÙNG
-export async function toggleBanUserInFirestore(userId, newStatus) {
+// 10. THAO TÁC KHÓA (BAN) HOẶC MỞ KHÓA TÀI KHOẢN NGƯỜI DÙNG (KÈM LÝ DO & THÔNG BÁO REALTIME)
+export async function toggleBanUserInFirestore(userId, newStatus, reason = '') {
   if (!db || !userId) return false;
   try {
     const userRef = doc(db, COLLECTION_USERS, userId);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return false;
+    const existing = snap.data() || {};
+    if ((existing.role || '').toUpperCase() === 'ADMIN') {
+      console.warn('⚠️ Không được phép khóa tài khoản Quản trị viên.');
+      return false;
+    }
+
+    const isBan = newStatus === 'BANNED';
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    const now = Date.now();
+
     await updateDoc(userRef, {
-      status: newStatus,
-      updatedAt: Date.now()
+      status: isBan ? 'BANNED' : 'ACTIVE',
+      banReason: isBan ? (trimmedReason || 'Vi phạm chính sách cộng đồng RentHub.') : '',
+      bannedAt: isBan ? now : null,
+      updatedAt: now
     });
+
+    const recipientRole = (existing.role || 'TENANT').toUpperCase();
+    const notifTitle = isBan ? '⛔ Tài khoản của bạn đã bị tạm khóa' : '✅ Tài khoản của bạn đã được mở khóa';
+    const notifMsg = isBan
+      ? `Quản trị viên đã tạm khóa tài khoản của bạn. Lý do: ${trimmedReason || 'Vi phạm quy định sử dụng RentHub.'}`
+      : 'Quản trị viên đã mở khóa tài khoản của bạn. Bạn có thể đăng nhập và sử dụng RentHub bình thường trở lại.';
+
+    await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
+      title: notifTitle,
+      message: notifMsg,
+      content: notifMsg,
+      type: isBan ? 'ACCOUNT_BANNED' : 'ACCOUNT_UNBANNED',
+      recipientRole,
+      recipientUserId: userId,
+      createdAt: now,
+      isRead: false
+    }).catch(() => {});
+
     return true;
   } catch (e) {
     console.warn('⚠️ Lỗi khóa người dùng trên Firestore:', e.message);
+    return false;
+  }
+}
+
+// 11. THAO TÁC PHÂN QUYỀN / CHUYỂN ĐỔI VAI TRÒ NGƯỜI DÙNG (TENANT <-> LANDLORD)
+export async function updateUserRoleInFirestore(userId, newRole) {
+  if (!db || !userId) return false;
+  const normalizedRole = (newRole || '').toUpperCase();
+  if (normalizedRole !== 'TENANT' && normalizedRole !== 'LANDLORD') {
+    return false;
+  }
+  try {
+    const userRef = doc(db, COLLECTION_USERS, userId);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return false;
+    const existing = snap.data() || {};
+    if ((existing.role || '').toUpperCase() === 'ADMIN') {
+      console.warn('⚠️ Không thể thay đổi vai trò của tài khoản Quản trị viên.');
+      return false;
+    }
+
+    const now = Date.now();
+    await updateDoc(userRef, {
+      role: normalizedRole,
+      updatedAt: now
+    });
+
+    const roleLabel = normalizedRole === 'LANDLORD' ? 'Chủ trọ cơ sở (LANDLORD)' : 'Khách thuê sinh viên (TENANT)';
+    const msg = `Quản trị viên đã cập nhật phân quyền tài khoản của bạn sang vai trò ${roleLabel}. Vui lòng mở lại ứng dụng để áp dụng giao diện tương ứng.`;
+    await setDoc(doc(collection(db, COLLECTION_NOTIFICATIONS)), {
+      title: '🔄 Cập nhật phân quyền tài khoản RentHub',
+      message: msg,
+      content: msg,
+      type: 'ROLE_UPDATED',
+      recipientRole: normalizedRole,
+      recipientUserId: userId,
+      createdAt: now,
+      isRead: false
+    }).catch(() => {});
+
+    return true;
+  } catch (e) {
+    console.warn('⚠️ Lỗi cập nhật vai trò người dùng trên Firestore:', e.message);
     return false;
   }
 }

@@ -106,20 +106,27 @@ public abstract class BaseFragment<VB extends ViewBinding> extends Fragment {
     }
 
     /**
-     * Điều hướng an toàn bằng Action ID
+     * Điều hướng an toàn bằng Action ID (chống crash IllegalArgumentException khi bấm đúp tab nhanh)
      */
     protected void navigate(@IdRes int actionId) {
-        try {
-            getNavController().navigate(actionId);
-        } catch (Exception ignored) {}
+        navigate(actionId, null);
     }
 
     /**
-     * Điều hướng an toàn bằng Bundle đối số
+     * Điều hướng an toàn bằng Bundle đối số (chỉ điều hướng khi đích/action hợp lệ từ màn hình hiện tại)
      */
-    protected void navigate(@IdRes int actionId, Bundle args) {
+    protected void navigate(@IdRes int actionId, @Nullable Bundle args) {
+        if (!isAdded() || getView() == null) return;
         try {
-            getNavController().navigate(actionId, args);
+            NavController navController = getNavController();
+            androidx.navigation.NavDestination current = navController.getCurrentDestination();
+            if (current != null && (current.getAction(actionId) != null || navController.getGraph().findNode(actionId) != null)) {
+                if (args != null) {
+                    navController.navigate(actionId, args);
+                } else {
+                    navController.navigate(actionId);
+                }
+            }
         } catch (Exception ignored) {}
     }
 

@@ -407,11 +407,7 @@ public class BookAppointmentFragment extends BaseFragment<FragmentBookAppointmen
                 .addInfoRow("Chủ nhà", landlordName)
                 .addInfoRow("Thời gian hẹn", selectedTime + " • " + selectedDate, true)
                 .setNoticeBanner("⏱️ Chủ nhà sẽ liên hệ lại với bạn trong vòng 15–30 phút để xác nhận giờ đón.")
-                .setPrimaryButton("Xem danh sách lịch hẹn", dialog -> {
-                    if (isAdded() && getView() != null) {
-                        Navigation.findNavController(requireView()).navigate(R.id.action_book_to_appointments);
-                    }
-                })
+                .setPrimaryButton("Xem danh sách lịch hẹn", dialog -> navigate(R.id.action_book_to_appointments))
                 .setSecondaryButton("Quay lại phòng", dialog -> getNavController().popBackStack())
                 .setStackedButtons(true)
                 .setCancelable(false)

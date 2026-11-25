@@ -1209,7 +1209,7 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         Bundle bundle = new Bundle();
         bundle.putStringArrayList(ImageGalleryFragment.ARG_IMAGES, new ArrayList<>(imageGalleryList));
         bundle.putInt(ImageGalleryFragment.ARG_CURRENT_INDEX, startPosition);
-        Navigation.findNavController(requireView()).navigate(R.id.action_room_detail_to_gallery, bundle);
+        navigate(R.id.action_room_detail_to_gallery, bundle);
     }
 
     private void openMapLocation() {
@@ -1250,7 +1250,7 @@ public class RoomDetailFragment extends BaseFragment<FragmentRoomDetailBinding> 
         if (room == null) return;
         Bundle bundle = new Bundle();
         bundle.putSerializable(BookAppointmentFragment.ARG_ROOM, room);
-        Navigation.findNavController(v).navigate(R.id.action_room_detail_to_book_appointment, bundle);
+        navigate(R.id.action_room_detail_to_book_appointment, bundle);
     }
 
     @Override

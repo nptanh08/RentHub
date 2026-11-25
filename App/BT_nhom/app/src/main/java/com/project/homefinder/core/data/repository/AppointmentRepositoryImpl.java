@@ -1,6 +1,8 @@
 package com.project.homefinder.core.data.repository;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.google.android.gms.tasks.Task;
@@ -13,11 +15,17 @@ import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.WriteBatch;
 import com.project.homefinder.core.data.model.Appointment;
+import com.project.homefinder.core.util.NotificationHelper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -32,6 +40,17 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
 
     private final FirebaseFirestore firestore;
     private final Context context;
+    private final Set<String> inFlightAutoExpireIds = Collections.synchronizedSet(new HashSet<>());
+    private final Handler mainHandler = createMainHandlerSafe();
+
+    private static Handler createMainHandlerSafe() {
+        try {
+            Looper looper = Looper.getMainLooper();
+            return looper != null ? new Handler(looper) : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     @Inject
     public AppointmentRepositoryImpl(FirebaseFirestore firestore, @ApplicationContext Context context) {
@@ -55,7 +74,9 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
                 .whereEqualTo("tenantId", tenantId.trim())
                 .get()
                 .addOnSuccessListener(snapshots -> {
-                    if (callback != null) callback.onSuccess(parseAppointmentsSnapshot(snapshots));
+                    List<Appointment> parsed = parseAppointmentsSnapshot(snapshots);
+                    autoExpirePendingAppointmentsIfNeeded(parsed);
+                    if (callback != null) callback.onSuccess(parsed);
                 })
                 .addOnFailureListener(e -> {
                     Log.w(TAG, "Lỗi đọc lịch hẹn khách thuê từ Firestore: " + e.getMessage());
@@ -70,16 +91,29 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
             return null;
         }
 
-        return firestore.collection(COLLECTION_APPOINTMENTS)
+        final AtomicReference<Runnable> scheduledExpiryTask = new AtomicReference<>();
+        final AtomicBoolean isRemoved = new AtomicBoolean(false);
+        final ListenerRegistration reg = firestore.collection(COLLECTION_APPOINTMENTS)
                 .whereEqualTo("tenantId", tenantId.trim())
                 .addSnapshotListener((snapshots, error) -> {
+                    if (isRemoved.get()) return;
                     if (error != null) {
+                        cancelScheduledExpiryTask(scheduledExpiryTask);
                         Log.w(TAG, "Lỗi observeAppointments realtime: " + error.getMessage());
                         if (callback != null) callback.onError(error.getMessage());
                         return;
                     }
-                    if (callback != null) callback.onSuccess(parseAppointmentsSnapshot(snapshots));
+                    List<Appointment> parsed = parseAppointmentsSnapshot(snapshots);
+                    autoExpirePendingAppointmentsIfNeeded(parsed);
+                    scheduleNextPendingExpiryCheck(parsed, scheduledExpiryTask, isRemoved);
+                    if (callback != null) callback.onSuccess(parsed);
                 });
+
+        return () -> {
+            isRemoved.set(true);
+            reg.remove();
+            cancelScheduledExpiryTask(scheduledExpiryTask);
+        };
     }
 
     @Override
@@ -434,14 +468,61 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
             if (callback != null) callback.onError("Mã lịch hẹn không hợp lệ");
             return;
         }
-        firestore.collection(COLLECTION_APPOINTMENTS).document(appointmentId)
-                .update("status", Appointment.STATUS_CONFIRMED)
-                .addOnSuccessListener(unused -> {
-                    if (callback != null) callback.onSuccess(null);
-                })
-                .addOnFailureListener(e -> {
-                    if (callback != null) callback.onError(e.getMessage());
-                });
+        final String safeId = appointmentId.trim();
+        final DocumentReference docRef = firestore.collection(COLLECTION_APPOINTMENTS).document(safeId);
+
+        firestore.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(docRef);
+            if (!snapshot.exists()) {
+                throw new FirebaseFirestoreException("Không tìm thấy lịch hẹn trên hệ thống.",
+                        FirebaseFirestoreException.Code.NOT_FOUND);
+            }
+            Appointment current = snapshot.toObject(Appointment.class);
+            if (current == null) {
+                throw new FirebaseFirestoreException("Dữ liệu lịch hẹn không hợp lệ.",
+                        FirebaseFirestoreException.Code.DATA_LOSS);
+            }
+            current.setId(snapshot.getId());
+            if (!Appointment.STATUS_PENDING.equalsIgnoreCase(current.getStatus())) {
+                throw new FirebaseFirestoreException("Lịch hẹn này không còn ở trạng thái Chờ duyệt.",
+                        FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+            }
+            long now = System.currentTimeMillis();
+            if (current.isPendingApprovalExpired(now)) {
+                String expireReason = current.getAutoExpireCancelReason(now);
+                Map<String, Object> expireUpdates = new HashMap<>();
+                expireUpdates.put("status", Appointment.STATUS_CANCELLED);
+                expireUpdates.put("cancelReason", expireReason);
+                expireUpdates.put("cancelRequestedBy", Appointment.ROLE_SYSTEM);
+                expireUpdates.put("cancelRequestedAt", 0L);
+                expireUpdates.put("cancelledAt", now);
+                transaction.update(docRef, expireUpdates);
+                current.setStatus(Appointment.STATUS_CANCELLED);
+                current.setCancelReason(expireReason);
+                current.setCancelRequestedBy(Appointment.ROLE_SYSTEM);
+                current.setCancelledAt(now);
+                return current;
+            }
+            transaction.update(docRef, "status", Appointment.STATUS_CONFIRMED);
+            return null;
+        }).addOnSuccessListener(expiredInstead -> {
+            if (expiredInstead != null) {
+                notifyAutoExpired(expiredInstead);
+                if (callback != null) {
+                    String detail = expiredInstead.getCancelReason();
+                    callback.onError(!detail.isEmpty()
+                            ? detail
+                            : ("Lịch hẹn đã quá thời hạn duyệt " + Appointment.PENDING_APPROVAL_TIMEOUT_HOURS
+                            + " giờ và đã được hệ thống tự động hủy."));
+                }
+            } else {
+                if (callback != null) callback.onSuccess(null);
+            }
+        }).addOnFailureListener(e -> {
+            if (callback != null) {
+                callback.onError(e != null && e.getMessage() != null ? e.getMessage() : "Không thể xác nhận lịch hẹn");
+            }
+        });
     }
 
     @Override
@@ -518,7 +599,9 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
                 .whereEqualTo("landlordId", landlordId.trim())
                 .get()
                 .addOnSuccessListener(snapshots -> {
-                    if (callback != null) callback.onSuccess(parseAppointmentsSnapshot(snapshots));
+                    List<Appointment> parsed = parseAppointmentsSnapshot(snapshots);
+                    autoExpirePendingAppointmentsIfNeeded(parsed);
+                    if (callback != null) callback.onSuccess(parsed);
                 })
                 .addOnFailureListener(e -> {
                     Log.w(TAG, "Lỗi đọc lịch hẹn chủ trọ từ Firestore: " + e.getMessage());
@@ -533,16 +616,197 @@ public class AppointmentRepositoryImpl implements AppointmentRepository {
             return null;
         }
 
-        return firestore.collection(COLLECTION_APPOINTMENTS)
+        final AtomicReference<Runnable> scheduledExpiryTask = new AtomicReference<>();
+        final AtomicBoolean isRemoved = new AtomicBoolean(false);
+        final ListenerRegistration reg = firestore.collection(COLLECTION_APPOINTMENTS)
                 .whereEqualTo("landlordId", landlordId.trim())
                 .addSnapshotListener((snapshots, error) -> {
+                    if (isRemoved.get()) return;
                     if (error != null) {
+                        cancelScheduledExpiryTask(scheduledExpiryTask);
                         Log.w(TAG, "Lỗi observeAppointmentsForLandlord realtime: " + error.getMessage());
                         if (callback != null) callback.onError(error.getMessage());
                         return;
                     }
-                    if (callback != null) callback.onSuccess(parseAppointmentsSnapshot(snapshots));
+                    List<Appointment> parsed = parseAppointmentsSnapshot(snapshots);
+                    autoExpirePendingAppointmentsIfNeeded(parsed);
+                    scheduleNextPendingExpiryCheck(parsed, scheduledExpiryTask, isRemoved);
+                    if (callback != null) callback.onSuccess(parsed);
                 });
+
+        return () -> {
+            isRemoved.set(true);
+            reg.remove();
+            cancelScheduledExpiryTask(scheduledExpiryTask);
+        };
+    }
+
+    @Override
+    public void expireOverduePendingAppointments(List<Appointment> appointments) {
+        autoExpirePendingAppointmentsIfNeeded(appointments);
+    }
+
+    /**
+     * Quét danh sách lịch hẹn vừa nhận và tự động hủy nguyên tử (Firestore Transaction)
+     * các lịch hẹn PENDING đã quá hạn duyệt 2 giờ hoặc đã quá giờ xem phòng dự kiến.
+     */
+    private void autoExpirePendingAppointmentsIfNeeded(List<Appointment> appointments) {
+        if (appointments == null || appointments.isEmpty() || firestore == null) return;
+        long now = System.currentTimeMillis();
+        for (Appointment apt : appointments) {
+            if (apt == null || apt.getId() == null || apt.getId().trim().isEmpty()) continue;
+            if (apt.isPendingApprovalExpired(now)) {
+                autoExpireSingleAppointment(apt.getId().trim());
+            }
+        }
+    }
+
+    private void autoExpireSingleAppointment(String appointmentId) {
+        if (firestore == null || !inFlightAutoExpireIds.add(appointmentId)) return;
+        DocumentReference docRef = firestore.collection(COLLECTION_APPOINTMENTS).document(appointmentId);
+
+        firestore.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(docRef);
+            if (!snapshot.exists()) return null;
+            Appointment current = snapshot.toObject(Appointment.class);
+            if (current == null) return null;
+            current.setId(snapshot.getId());
+
+            long now = System.currentTimeMillis();
+            if (!current.isPendingApprovalExpired(now)) {
+                // Chủ nhà vừa kịp duyệt hoặc lịch đã đổi trạng thái -> không ghi đè
+                return null;
+            }
+            String reason = current.getAutoExpireCancelReason(now);
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("status", Appointment.STATUS_CANCELLED);
+            updates.put("cancelReason", reason);
+            updates.put("cancelRequestedBy", Appointment.ROLE_SYSTEM);
+            updates.put("cancelRequestedAt", 0L);
+            updates.put("cancelledAt", now);
+            transaction.update(docRef, updates);
+
+            current.setStatus(Appointment.STATUS_CANCELLED);
+            current.setCancelReason(reason);
+            current.setCancelRequestedBy(Appointment.ROLE_SYSTEM);
+            current.setCancelledAt(now);
+            return current;
+        }).addOnSuccessListener(expiredApt -> {
+            inFlightAutoExpireIds.remove(appointmentId);
+            if (expiredApt != null) {
+                notifyAutoExpired(expiredApt);
+            }
+        }).addOnFailureListener(e -> {
+            inFlightAutoExpireIds.remove(appointmentId);
+            Log.w(TAG, "Lỗi tự động hủy lịch hẹn quá hạn " + appointmentId + ": " + (e != null ? e.getMessage() : ""));
+        });
+    }
+
+    private void notifyAutoExpired(Appointment apt) {
+        if (context == null || apt == null) return;
+        String code = apt.getBookingCode() != null ? apt.getBookingCode() : "";
+        String roomLabel = apt.getRoomTitle() != null && !apt.getRoomTitle().trim().isEmpty()
+                ? apt.getRoomTitle().trim()
+                : (!apt.getRoomCode().trim().isEmpty() ? apt.getRoomCode().trim() : "phòng trọ");
+        String reason = apt.getCancelReason();
+        if (reason.isEmpty()) {
+            reason = "Tự động hủy do quá thời hạn duyệt.";
+        }
+        String localUid = resolveLocalSignedInUserId();
+
+        String tenantId = apt.getTenantId() != null ? apt.getTenantId().trim() : "";
+        if (!tenantId.isEmpty()) {
+            String tenantTitle = "⏰ Lịch hẹn " + code + " đã tự động hủy";
+            String tenantBody = "Lịch xem '" + roomLabel + "' đã bị hủy tự động. " + reason
+                    + " Bạn có thể chọn khung giờ hoặc phòng trọ khác phù hợp hơn.";
+            NotificationHelper.sendRealtimeNotification(
+                    context, Appointment.ROLE_TENANT, tenantId, tenantTitle, tenantBody, "appointment"
+            );
+            if (tenantId.equals(localUid)) {
+                NotificationHelper.addNotification(context, tenantTitle, tenantBody, false);
+            }
+        }
+
+        String landlordId = apt.getLandlordId() != null ? apt.getLandlordId().trim() : "";
+        if (!landlordId.isEmpty()) {
+            String landlordTitle = "⏰ Lịch hẹn chờ duyệt " + code + " đã tự động hủy";
+            String landlordBody = "Lịch hẹn xem '" + roomLabel + "' của khách "
+                    + (apt.getTenantName() != null ? apt.getTenantName() : "")
+                    + " đã tự động hủy. " + reason;
+            NotificationHelper.sendRealtimeNotification(
+                    context, Appointment.ROLE_LANDLORD, landlordId, landlordTitle, landlordBody, "appointment"
+            );
+            if (landlordId.equals(localUid)) {
+                NotificationHelper.addNotification(context, landlordTitle, landlordBody, true);
+            }
+        }
+    }
+
+    private String resolveLocalSignedInUserId() {
+        try {
+            com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+            if (user != null && user.getUid() != null && !user.getUid().trim().isEmpty()) {
+                return user.getUid().trim();
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (context != null) {
+                String prefUid = context.getSharedPreferences("renthub_prefs", Context.MODE_PRIVATE)
+                        .getString("user_id", "");
+                if (prefUid != null) return prefUid.trim();
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    private void scheduleNextPendingExpiryCheck(List<Appointment> appointments,
+                                                AtomicReference<Runnable> taskHolder,
+                                                AtomicBoolean isRemoved) {
+        cancelScheduledExpiryTask(taskHolder);
+        if (isRemoved.get() || mainHandler == null || appointments == null || appointments.isEmpty()) return;
+
+        long now = System.currentTimeMillis();
+        long earliestDelay = Long.MAX_VALUE;
+        boolean hasAlreadyExpiredPending = false;
+        for (Appointment apt : appointments) {
+            if (apt == null || !apt.isPendingStatus()) continue;
+            long expiryMillis = apt.getPendingExpiryTimestampMillis();
+            if (expiryMillis <= 0L) continue;
+            long diff = expiryMillis - now;
+            if (diff <= 0L) {
+                hasAlreadyExpiredPending = true;
+            } else if (diff < earliestDelay) {
+                earliestDelay = diff;
+            }
+        }
+        if (earliestDelay == Long.MAX_VALUE && !hasAlreadyExpiredPending) return;
+
+        final List<Appointment> snapshotCopy = new ArrayList<>(appointments);
+        // Nếu đã quá hạn nhưng lần trước rớt mạng, thử lại sau 60s; ngược lại đặt lịch đúng mốc hết hạn (tối đa 2 giờ)
+        long delayMs = hasAlreadyExpiredPending
+                ? 60_000L
+                : Math.min(earliestDelay + 1_000L, Appointment.PENDING_APPROVAL_TIMEOUT_MILLIS + 1_000L);
+
+        Runnable runnable = () -> {
+            if (isRemoved.get()) return;
+            autoExpirePendingAppointmentsIfNeeded(snapshotCopy);
+            if (!isRemoved.get()) {
+                scheduleNextPendingExpiryCheck(snapshotCopy, taskHolder, isRemoved);
+            }
+        };
+        taskHolder.set(runnable);
+        if (!isRemoved.get()) {
+            mainHandler.postDelayed(runnable, delayMs);
+        } else {
+            cancelScheduledExpiryTask(taskHolder);
+        }
+    }
+
+    private void cancelScheduledExpiryTask(AtomicReference<Runnable> taskHolder) {
+        Runnable prev = taskHolder.getAndSet(null);
+        if (prev != null && mainHandler != null) {
+            mainHandler.removeCallbacks(prev);
+        }
     }
 
     private List<Appointment> parseAppointmentsSnapshot(QuerySnapshot snapshots) {

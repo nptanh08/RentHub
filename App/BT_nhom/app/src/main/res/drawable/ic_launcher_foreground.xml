@@ -1,52 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Bóng đổ nhẹ 3D của ngôi nhà -->
+    <!-- Bóng đổ mềm tạo độ nổi cho biểu tượng Ghim định vị + Ngôi nhà -->
     <group
-        android:translateX="26.5"
-        android:translateY="28"
-        android:scaleX="1.28"
-        android:scaleY="1.28"
         android:pivotX="28"
-        android:pivotY="28">
+        android:pivotY="28"
+        android:scaleX="1.26"
+        android:scaleY="1.26"
+        android:translateX="27.2"
+        android:translateY="28.6">
         <path
-            android:fillColor="#33000000"
-            android:pathData="M28,7.5L8.75,22.875V44.25C8.75,45.9069 10.0931,47.25 11.75,47.25H44.25C45.9069,47.25 47.25,45.9069 47.25,44.25V22.875L28,7.5Z" />
+            android:fillColor="#2E001A38"
+            android:pathData="M28,4.5 C38.22,4.5 46.5,12.78 46.5,23 C46.5,34.4 33.4,46.6 29.55,50.1 C28.68,50.9 27.32,50.9 26.45,50.1 C22.6,46.6 9.5,34.4 9.5,23 C9.5,12.78 17.78,4.5 28,4.5 Z" />
     </group>
 
-    <!-- Biểu tượng Logo RentHub chính căn giữa hoàn hảo -->
+    <!-- Biểu tượng RentHub mới: Ghim định vị trắng + Ngôi nhà xanh hiện đại + Cửa sổ ánh vàng ấm -->
     <group
-        android:translateX="26"
-        android:translateY="26"
-        android:scaleX="1.28"
-        android:scaleY="1.28"
         android:pivotX="28"
-        android:pivotY="28">
+        android:pivotY="28"
+        android:scaleX="1.26"
+        android:scaleY="1.26"
+        android:translateX="26"
+        android:translateY="26">
 
-        <!-- Nền mờ kính bên trong thân nhà -->
+        <!-- Thân Ghim định vị màu trắng tinh khiết -->
         <path
-            android:fillColor="#33FFFFFF"
-            android:pathData="M28,8.75L10.5,22.75V44.625C10.5,45.3543 10.7897,46.0538 11.3055,46.5695C11.8212,47.0853 12.5207,47.375 13.25,47.375H42.75C43.4793,47.375 44.1788,47.0853 44.6945,46.5695C45.2103,46.0538 45.5,45.3543 45.5,44.625V22.75L28,8.75Z" />
+            android:fillColor="#FFFFFF"
+            android:pathData="M28,4.5 C38.22,4.5 46.5,12.78 46.5,23 C46.5,34.4 33.4,46.6 29.55,50.1 C28.68,50.9 27.32,50.9 26.45,50.1 C22.6,46.6 9.5,34.4 9.5,23 C9.5,12.78 17.78,4.5 28,4.5 Z" />
 
-        <!-- Viền nhà màu trắng tinh vững chãi -->
-        <path
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="3.6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M28,7.5L8.75,22.875V44.25C8.75,45.9069 10.0931,47.25 11.75,47.25H44.25C45.9069,47.25 47.25,45.9069 47.25,44.25V22.875L28,7.5Z" />
+        <!-- Hình khối Ngôi nhà hiện đại có mái hiên + ống khói bên trong ghim -->
+        <path android:pathData="M26.95,12.75 C27.55,12.22 28.45,12.22 29.05,12.75 L33.4,16.5 V14.6 C33.4,13.94 33.94,13.4 34.6,13.4 H35.4 C36.06,13.4 36.6,13.94 36.6,14.6 V19.25 L39.55,21.8 C40.35,22.5 39.86,23.8 38.8,23.8 H36.8 V32.2 C36.8,33.64 35.64,34.8 34.2,34.8 H21.8 C20.36,34.8 19.2,33.64 19.2,32.2 V23.8 H17.2 C16.14,23.8 15.65,22.5 16.45,21.8 L26.95,12.75 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="37"
+                    android:endY="35"
+                    android:startX="19"
+                    android:startY="13"
+                    android:type="linear">
+                    <item android:color="#083B73" android:offset="0.0" />
+                    <item android:color="#0066B3" android:offset="0.6" />
+                    <item android:color="#0292E0" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
 
-        <!-- Ổ khóa An Tâm Cư Trú màu vàng ánh kim -->
+        <!-- Cửa sổ 4 ô ánh vàng ấm áp tượng trưng cho tổ ấm an cư -->
         <path
             android:fillColor="#FFC107"
-            android:pathData="M28,23.5C25.0,23.5 22.8,25.7 22.8,28.6C22.8,30.5 23.8,32.2 25.3,33.0V38.2C25.3,39.6 26.5,40.7 28,40.7C29.5,40.7 30.7,39.6 30.7,38.2V33.0C32.2,32.2 33.2,30.5 33.2,28.6C33.2,25.7 31.0,23.5 28,23.5Z" />
-
-        <!-- Lỗ khóa trắng tinh xảo -->
+            android:pathData="M24.6,23.3 H26.6 C27.04,23.3 27.4,23.66 27.4,24.1 V26.1 C27.4,26.54 27.04,26.9 26.6,26.9 H24.6 C24.16,26.9 23.8,26.54 23.8,26.1 V24.1 C23.8,23.66 24.16,23.3 24.6,23.3 Z" />
         <path
-            android:fillColor="#0B3C68"
-            android:pathData="M28,26.5C26.9,26.5 26.0,27.4 26.0,28.5C26.0,29.3 26.5,30.0 27.2,30.3V33.5C27.2,33.9 27.6,34.3 28,34.3C28.4,34.3 28.8,33.9 28.8,33.5V30.3C29.5,30.0 30.0,29.3 30.0,28.5C30.0,27.4 29.1,26.5 28,26.5Z" />
+            android:fillColor="#FFD54F"
+            android:pathData="M29.4,23.3 H31.4 C31.84,23.3 32.2,23.66 32.2,24.1 V26.1 C32.2,26.54 31.84,26.9 31.4,26.9 H29.4 C28.96,26.9 28.6,26.54 28.6,26.1 V24.1 C28.6,23.66 28.96,23.3 29.4,23.3 Z" />
+        <path
+            android:fillColor="#FFD54F"
+            android:pathData="M24.6,28.1 H26.6 C27.04,28.1 27.4,28.46 27.4,28.9 V30.9 C27.4,31.34 27.04,31.7 26.6,31.7 H24.6 C24.16,31.7 23.8,31.34 23.8,30.9 V28.9 C23.8,28.46 24.16,28.1 24.6,28.1 Z" />
+        <path
+            android:fillColor="#FFB300"
+            android:pathData="M29.4,28.1 H31.4 C31.84,28.1 32.2,28.46 32.2,28.9 V30.9 C32.2,31.34 31.84,31.7 31.4,31.7 H29.4 C28.96,31.7 28.6,31.34 28.6,30.9 V28.9 C28.6,28.46 28.96,28.1 29.4,28.1 Z" />
     </group>
 </vector>

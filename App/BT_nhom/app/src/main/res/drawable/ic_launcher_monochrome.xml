@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Biểu tượng đơn sắc (Material You Android 13+) dùng evenOdd để đục ngôi nhà bên trong ghim -->
+    <group
+        android:pivotX="28"
+        android:pivotY="28"
+        android:scaleX="1.26"
+        android:scaleY="1.26"
+        android:translateX="26"
+        android:translateY="26">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M28,4.5 C38.22,4.5 46.5,12.78 46.5,23 C46.5,34.4 33.4,46.6 29.55,50.1 C28.68,50.9 27.32,50.9 26.45,50.1 C22.6,46.6 9.5,34.4 9.5,23 C9.5,12.78 17.78,4.5 28,4.5 Z M26.95,12.75 C27.55,12.22 28.45,12.22 29.05,12.75 L33.4,16.5 V14.6 C33.4,13.94 33.94,13.4 34.6,13.4 H35.4 C36.06,13.4 36.6,13.94 36.6,14.6 V19.25 L39.55,21.8 C40.35,22.5 39.86,23.8 38.8,23.8 H36.8 V32.2 C36.8,33.64 35.64,34.8 34.2,34.8 H21.8 C20.36,34.8 19.2,33.64 19.2,32.2 V23.8 H17.2 C16.14,23.8 15.65,22.5 16.45,21.8 L26.95,12.75 Z" />
+    </group>
+</vector>
