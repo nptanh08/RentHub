@@ -28,31 +28,37 @@ import com.project.homefinder.core.data.model.Room;
 import com.project.homefinder.core.data.repository.MonthlyBillRepository;
 import com.project.homefinder.core.data.repository.RentalRecordRepository;
 import com.project.homefinder.core.util.RentHubDialog;
+import com.project.homefinder.core.util.VietQrGenerator;
 import com.project.homefinder.databinding.BottomSheetLandlordMonthlyBillsBinding;
 import com.project.homefinder.databinding.ItemContractRowBinding;
 
-import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * BottomSheet Thu tiền & Lập hóa đơn hàng tháng cho Chủ trọ (tự tính điện/nước/dịch vụ + tự động nhắc khi đến hạn).
+ * BottomSheet Thu tiền & Lập hóa đơn hàng tháng cho Chủ trọ (tự tính điện/nước/dịch vụ + VietQR + tự động nhắc khi đến hạn).
  */
 public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
 
     private static final String ARG_ROOM = "arg_room";
     private static final String STATE_DUE_DAY = "state_due_day";
     private static final String STATE_AUTO_PREFILLED_ELEC = "state_auto_prefilled_elec";
+    private static final String STATE_BANK_BIN = "state_bank_bin";
+    private static final String STATE_BANK_NAME = "state_bank_name";
 
     private BottomSheetLandlordMonthlyBillsBinding binding;
     private Room room;
     private ListenerRegistration billsListener;
     private int selectedDueDay = 5; // 0 = Hôm nay, 5 / 10 / 15 = Ngày trong tháng
     private boolean autoPrefilledElectricOld = false;
+    private String selectedBankBin = "";
+    private String selectedBankName = "";
     private final Set<String> inFlightBillIds = new HashSet<>();
     private Dialog activeDialog;
 
@@ -73,6 +79,8 @@ public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
         if (savedInstanceState != null) {
             selectedDueDay = savedInstanceState.getInt(STATE_DUE_DAY, 5);
             autoPrefilledElectricOld = savedInstanceState.getBoolean(STATE_AUTO_PREFILLED_ELEC, false);
+            selectedBankBin = savedInstanceState.getString(STATE_BANK_BIN, "");
+            selectedBankName = savedInstanceState.getString(STATE_BANK_NAME, "");
         }
     }
 
@@ -81,6 +89,8 @@ public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_DUE_DAY, selectedDueDay);
         outState.putBoolean(STATE_AUTO_PREFILLED_ELEC, autoPrefilledElectricOld);
+        outState.putString(STATE_BANK_BIN, selectedBankBin);
+        outState.putString(STATE_BANK_NAME, selectedBankName);
     }
 
     @NonNull
@@ -124,13 +134,125 @@ public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
 
         if (savedInstanceState == null) {
             prefillDefaultBillInputs();
+            loadSavedLandlordBankInfo();
         }
         setupDueDayChips();
+        setupBankSelector();
         setupLiveCalculationWatchers();
         recalculatePreview();
 
         binding.btnSendMonthlyBill.setOnClickListener(v -> submitNewMonthlyBill());
         startObservingRoomBills();
+    }
+
+    private void setupBankSelector() {
+        updateBankSelectorLabel();
+        binding.tvBankSelector.setOnClickListener(v -> showBankPickerDialog());
+    }
+
+    private void updateBankSelectorLabel() {
+        if (binding == null || getContext() == null) return;
+        if (!selectedBankName.isEmpty()) {
+            binding.tvBankSelector.setText(selectedBankName + " ▾");
+            binding.tvBankSelector.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        } else {
+            binding.tvBankSelector.setText("Chọn ngân hàng ▾");
+            binding.tvBankSelector.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
+        }
+    }
+
+    private void showBankPickerDialog() {
+        if (!isAdded() || getContext() == null) return;
+        List<VietQrGenerator.BankOption> banks = VietQrGenerator.SUPPORTED_BANKS;
+        String[] labels = new String[banks.size() + 1];
+        labels[0] = "Không gắn VietQR (thu tiền mặt)\nChỉ tạo hóa đơn tiền phòng thông thường";
+        int checkedIndex = selectedBankBin.isEmpty() ? 0 : -1;
+        for (int i = 0; i < banks.size(); i++) {
+            VietQrGenerator.BankOption b = banks.get(i);
+            labels[i + 1] = b.shortName + "\n" + b.fullName + " (BIN: " + b.bin + ")";
+            if (b.bin.equals(selectedBankBin)) {
+                checkedIndex = i + 1;
+            }
+        }
+        if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.dismiss();
+        }
+        activeDialog = RentHubDialog.builder(requireContext())
+                .setTheme(RentHubDialog.THEME_PRIMARY)
+                .setIcon("🏦")
+                .setTitle("Chọn ngân hàng nhận tiền")
+                .setSubtitle("Hệ thống tự sinh mã VietQR chuẩn NAPAS 247 điền sẵn đúng số tiền & nội dung.")
+                .setOptions(labels, checkedIndex, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) {
+                        selectedBankBin = "";
+                        selectedBankName = "";
+                    } else if (which > 0 && which <= banks.size()) {
+                        VietQrGenerator.BankOption picked = banks.get(which - 1);
+                        selectedBankBin = picked.bin;
+                        selectedBankName = picked.shortName;
+                    }
+                    updateBankSelectorLabel();
+                })
+                .setSecondaryButton("Đóng", null)
+                .show();
+    }
+
+    private void loadSavedLandlordBankInfo() {
+        String landlordId = resolveLandlordId();
+        if (landlordId.isEmpty()) return;
+        try {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("users")
+                    .document(landlordId)
+                    .get()
+                    .addOnSuccessListener(doc -> {
+                        if (!isAdded() || binding == null || doc == null || !doc.exists()) return;
+                        String savedBin = doc.getString("bankBin");
+                        String savedName = doc.getString("bankName");
+                        String savedAcc = doc.getString("bankAccountNumber");
+                        String savedAccName = doc.getString("bankAccountName");
+
+                        if (selectedBankBin.isEmpty() && savedBin != null && !savedBin.trim().isEmpty()) {
+                            selectedBankBin = savedBin.trim();
+                            VietQrGenerator.BankOption opt = VietQrGenerator.findBankByBin(selectedBankBin);
+                            selectedBankName = (savedName != null && !savedName.trim().isEmpty())
+                                    ? savedName.trim()
+                                    : (opt != null ? opt.shortName : "");
+                            updateBankSelectorLabel();
+                        }
+                        if (binding.etBankAccountNumber.getText() != null
+                                && binding.etBankAccountNumber.getText().toString().trim().isEmpty()
+                                && savedAcc != null && !savedAcc.trim().isEmpty()) {
+                            binding.etBankAccountNumber.setText(savedAcc.trim());
+                        }
+                        if (binding.etBankAccountName.getText() != null
+                                && binding.etBankAccountName.getText().toString().trim().isEmpty()) {
+                            if (savedAccName != null && !savedAccName.trim().isEmpty()) {
+                                binding.etBankAccountName.setText(savedAccName.trim());
+                            } else if (room != null && room.getLandlordName() != null && !room.getLandlordName().trim().isEmpty()) {
+                                binding.etBankAccountName.setText(
+                                        VietQrGenerator.stripVietnameseAccents(room.getLandlordName()).toUpperCase(Locale.US));
+                            }
+                        }
+                    });
+        } catch (Exception ignored) {}
+    }
+
+    private void persistLandlordBankInfoAsync(String landlordId, String bin, String bankName, String accNum, String accName) {
+        if (landlordId == null || landlordId.trim().isEmpty()) return;
+        if (!VietQrGenerator.isValidBankBin(bin) || accNum.length() < 6) return;
+        try {
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("bankBin", bin);
+            updates.put("bankName", bankName);
+            updates.put("bankAccountNumber", accNum);
+            updates.put("bankAccountName", accName);
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("users")
+                    .document(landlordId.trim())
+                    .set(updates, com.google.firebase.firestore.SetOptions.merge());
+        } catch (Exception ignored) {}
     }
 
     private void prefillDefaultBillInputs() {
@@ -297,6 +419,39 @@ public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
         if (!Double.isFinite(bill.getTotalAmount()) || bill.getTotalAmount() <= 0.0) {
             Toast.makeText(getContext(), "Tổng tiền hóa đơn phải lớn hơn 0 đ.", Toast.LENGTH_SHORT).show();
             return;
+        }
+
+        // Gắn thông tin ngân hàng tạo VietQR (nếu Chủ trọ nhập) & tự lưu lại cho các tháng sau
+        String rawAcc = binding.etBankAccountNumber.getText() != null
+                ? binding.etBankAccountNumber.getText().toString().trim() : "";
+        String cleanAcc = VietQrGenerator.sanitizeAccountNumber(rawAcc);
+        String accNameInput = binding.etBankAccountName.getText() != null
+                ? binding.etBankAccountName.getText().toString().trim() : "";
+
+        if (!cleanAcc.isEmpty() && !VietQrGenerator.isValidBankBin(selectedBankBin)) {
+            Toast.makeText(getContext(), "Vui lòng chọn ngân hàng nhận tiền để tạo mã VietQR.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (VietQrGenerator.isValidBankBin(selectedBankBin) && cleanAcc.isEmpty()) {
+            binding.etBankAccountNumber.setError("Nhập số tài khoản hoặc chọn 'Không gắn VietQR'");
+            binding.etBankAccountNumber.requestFocus();
+            return;
+        }
+        if (VietQrGenerator.isValidBankBin(selectedBankBin) && !cleanAcc.isEmpty()) {
+            if (cleanAcc.length() < 6) {
+                binding.etBankAccountNumber.setError("Số tài khoản tối thiểu 6 ký tự");
+                binding.etBankAccountNumber.requestFocus();
+                return;
+            }
+            String resolvedAccName = !accNameInput.isEmpty()
+                    ? VietQrGenerator.stripVietnameseAccents(accNameInput).toUpperCase(Locale.US)
+                    : VietQrGenerator.stripVietnameseAccents(room.getLandlordName()).toUpperCase(Locale.US);
+            bill.setBankBin(selectedBankBin);
+            bill.setBankName(selectedBankName);
+            bill.setBankAccountNumber(cleanAcc);
+            bill.setBankAccountName(resolvedAccName);
+            bill.setTransferContent(VietQrGenerator.buildDefaultTransferNote(bill));
+            persistLandlordBankInfoAsync(bill.getLandlordId(), selectedBankBin, selectedBankName, cleanAcc, resolvedAccName);
         }
 
         binding.btnSendMonthlyBill.setEnabled(false);
@@ -493,6 +648,10 @@ public class LandlordMonthlyBillsBottomSheet extends BottomSheetDialogFragment {
 
         if (!bill.getNote().isEmpty()) {
             builder.addInfoRow("Ghi chú", bill.getNote());
+        }
+
+        if (!bill.isPaid() && bill.hasBankTransferInfo()) {
+            builder.setCustomView(VietQrGenerator.createVietQrPaymentCardView(requireContext(), bill));
         }
 
         String landlordId = resolveLandlordId();

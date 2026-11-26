@@ -32,6 +32,10 @@ public class User implements Serializable {
     private String gpkd;
     private String facilities;
     private String status; // ACTIVE | BANNED
+    private String bankBin;
+    private String bankName;
+    private String bankAccountNumber;
+    private String bankAccountName;
 
     @ServerTimestamp
     private Date createdAt;
@@ -181,6 +185,38 @@ public class User implements Serializable {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getBankBin() {
+        return bankBin != null ? bankBin : "";
+    }
+
+    public void setBankBin(String bankBin) {
+        this.bankBin = bankBin;
+    }
+
+    public String getBankName() {
+        return bankName != null ? bankName : "";
+    }
+
+    public void setBankName(String bankName) {
+        this.bankName = bankName;
+    }
+
+    public String getBankAccountNumber() {
+        return bankAccountNumber != null ? bankAccountNumber : "";
+    }
+
+    public void setBankAccountNumber(String bankAccountNumber) {
+        this.bankAccountNumber = bankAccountNumber;
+    }
+
+    public String getBankAccountName() {
+        return bankAccountName != null ? bankAccountName : "";
+    }
+
+    public void setBankAccountName(String bankAccountName) {
+        this.bankAccountName = bankAccountName;
     }
 
     /**

@@ -613,6 +613,11 @@ public class TenantProfileFragment extends BaseFragment<FragmentTenantProfileBin
             builder.addInfoRow("Ghi chú", bill.getNote());
         }
 
+        // Gắn thẻ Mã QR chuyển khoản VietQR chuẩn ngân hàng ngay trong hộp thoại hóa đơn
+        if (!bill.isPaid()) {
+            builder.setCustomView(com.project.homefinder.core.util.VietQrGenerator.createVietQrPaymentCardView(requireContext(), bill));
+        }
+
         if (bill.isUnpaid()) {
             builder.setTheme(RentHubDialog.THEME_WARNING)
                     .setPrimaryButton("✅ Tôi đã thanh toán", d -> showConfirmBillPaymentNoteDialog(bill))

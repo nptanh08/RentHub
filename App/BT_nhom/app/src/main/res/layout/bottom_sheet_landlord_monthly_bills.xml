@@ -418,6 +418,67 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
+                <!-- Tài khoản ngân hàng nhận tiền VietQR (tự lưu cho các tháng sau) -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="🏦 Tài khoản nhận chuyển khoản VietQR (tự lưu):"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvBankSelector"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_input_field_white"
+                        android:ellipsize="end"
+                        android:gravity="center_vertical"
+                        android:maxLines="1"
+                        android:paddingHorizontal="9dp"
+                        android:text="Chọn ngân hàng ▾"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/etBankAccountNumber"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1.15"
+                        android:background="@drawable/bg_input_field_white"
+                        android:hint="Số tài khoản"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLength="24"
+                        android:paddingHorizontal="9dp"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <EditText
+                    android:id="@+id/etBankAccountName"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_input_field_white"
+                    android:hint="Tên chủ tài khoản (VD: NGUYEN VAN NAM)"
+                    android:importantForAutofill="no"
+                    android:inputType="textCapCharacters"
+                    android:maxLength="45"
+                    android:paddingHorizontal="9dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+
                 <!-- Tổng cộng Realtime -->
                 <LinearLayout
                     android:layout_width="match_parent"

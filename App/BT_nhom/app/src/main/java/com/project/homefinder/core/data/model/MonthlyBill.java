@@ -67,6 +67,11 @@ public class MonthlyBill implements Serializable {
 
     private String status;             // UNPAID, PAID_PENDING_CONFIRM, PAID
     private String note;
+    private String bankBin;            // Mã BIN NAPAS 6 số (VD: 970422 = MB Bank)
+    private String bankName;           // Tên ngân hàng hiển thị (VD: MB Bank)
+    private String bankAccountNumber;  // Số tài khoản nhận tiền của chủ trọ
+    private String bankAccountName;    // Tên chủ tài khoản
+    private String transferContent;    // Nội dung chuyển khoản gợi ý (VD: RENTHUB P202 T112026)
     private boolean reminderSent;
     private long lastReminderAt;
     private long tenantReportedPaidAt;
@@ -109,6 +114,11 @@ public class MonthlyBill implements Serializable {
         c.totalAmount = this.totalAmount;
         c.status = this.status;
         c.note = this.note;
+        c.bankBin = this.bankBin;
+        c.bankName = this.bankName;
+        c.bankAccountNumber = this.bankAccountNumber;
+        c.bankAccountName = this.bankAccountName;
+        c.transferContent = this.transferContent;
         c.reminderSent = this.reminderSent;
         c.lastReminderAt = this.lastReminderAt;
         c.tenantReportedPaidAt = this.tenantReportedPaidAt;
@@ -201,6 +211,28 @@ public class MonthlyBill implements Serializable {
 
     public String getNote() { return note != null ? note : ""; }
     public void setNote(String note) { this.note = note; }
+
+    public String getBankBin() { return bankBin != null ? bankBin : ""; }
+    public void setBankBin(String bankBin) { this.bankBin = bankBin; }
+
+    public String getBankName() { return bankName != null ? bankName : ""; }
+    public void setBankName(String bankName) { this.bankName = bankName; }
+
+    public String getBankAccountNumber() { return bankAccountNumber != null ? bankAccountNumber : ""; }
+    public void setBankAccountNumber(String bankAccountNumber) { this.bankAccountNumber = bankAccountNumber; }
+
+    public String getBankAccountName() { return bankAccountName != null ? bankAccountName : ""; }
+    public void setBankAccountName(String bankAccountName) { this.bankAccountName = bankAccountName; }
+
+    public String getTransferContent() { return transferContent != null ? transferContent : ""; }
+    public void setTransferContent(String transferContent) { this.transferContent = transferContent; }
+
+    @Exclude
+    public boolean hasBankTransferInfo() {
+        String bin = getBankBin().trim();
+        String acc = getBankAccountNumber().trim().replaceAll("[^a-zA-Z0-9]", "");
+        return bin.matches("\\d{6}") && acc.length() >= 6 && acc.length() <= 25;
+    }
 
     public boolean isReminderSent() { return reminderSent; }
     public void setReminderSent(boolean reminderSent) { this.reminderSent = reminderSent; }
